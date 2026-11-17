@@ -14,7 +14,12 @@ from langchain_openai import ChatOpenAI
 from langchain_mcp_adapters.client import MultiServerMCPClient
 from agent.agent_prompt.agent_prompt_astock import (STOP_SIGNAL, get_agent_system_prompt_astock,
                                                     get_active_journal_prompt)
-from agent.general_tools import (extract_conversation, extract_tool_messages, get_config_value, write_config_value)
+from agent.general_tools import (
+    extract_conversation,
+    extract_tool_messages,
+    get_session_config_value,
+    write_session_config_value,
+)
 from agent.price_tools import add_no_trade_record, is_trading_day
 import utils.ashare_symbol as ashare_symbol
 load_dotenv()# Load environment variables
@@ -225,7 +230,7 @@ class BaseAgentAStock:
             )
 
             # 追加用户自定义日志格式提示词（若有启用）
-            journal_addon = get_active_journal_prompt()
+            journal_addon = get_active_journal_prompt(self.signature)
             if journal_addon:
                 base_journal_instruction += (
                     "\n\n---\n"
@@ -254,9 +259,9 @@ class BaseAgentAStock:
 
     async def _handle_trading_result(self, today_date: str) -> None:
         """Handle trading results"""
-        if_trade = get_config_value("IF_TRADE")
+        if_trade = get_session_config_value(self.signature, "IF_TRADE", False)
         if if_trade:
-            write_config_value("IF_TRADE", False)
+            write_session_config_value(self.signature, "IF_TRADE", False)
             print("✅ Trading completed")
         else:
             print("📊 No trading, maintaining positions")
@@ -265,7 +270,7 @@ class BaseAgentAStock:
             except NameError as e:
                 print(f"❌ NameError: {e}")
                 raise
-            write_config_value("IF_TRADE", False)
+            write_session_config_value(self.signature, "IF_TRADE", False)
 
     async def run_trading_session(self, today_date: str) -> None:
         """
@@ -479,8 +484,7 @@ class BaseAgentAStock:
         print(f"📊 Trading days to process: {trading_dates}")
         for date in trading_dates:
             print(f"🔄 Processing {self.signature} - Date: {date}") # Process each trading day
-            write_config_value("TODAY_DATE", date) # Set configuration
-            write_config_value("SIGNATURE", self.signature)
+            write_session_config_value(self.signature, "TODAY_DATE", date)
 
             try:
                 await self.run_with_retry(date)

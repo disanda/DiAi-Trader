@@ -7,7 +7,7 @@ from dotenv import load_dotenv
 load_dotenv()
 from agent.base_agent_astock import BaseAgentAStock
 
-from agent.general_tools import get_config_value, write_config_value, _resolve_runtime_env_path
+from agent.general_tools import write_session_config_values
 import importlib
 import sys
 
@@ -40,9 +40,6 @@ def load_symbols(group_name):
         return getattr(module, requested)
     raise ValueError(f"未找到标的组: {requested}")
 
-
-ashare_symbols_str = get_config_value("Ashare_symbols")
-ashare_symbols = load_symbols(ashare_symbols_str)
 
 # Agent class mapping table - for dynamic import and instantiation
 AGENT_REGISTRY = {
@@ -134,6 +131,50 @@ def load_config(config_path=None): # Args: config_path: Configuration file path,
         print(f"❌ Failed to load configuration file: {e}")
         exit(1)
 
+async def run_model(
+    model_config, AgentClass, market, init_date, end_date, stock_symbols,
+    model_data_path, market_data_path, symbols_name, bar_mode,
+    prompt_selection, max_steps, max_retries, base_delay, initial_cash,
+):
+    """Run one model using an isolated runtime session and account."""
+    model_name = model_config.get("name", "unknown")
+    basemodel = model_config.get("basemodel")
+    signature = model_config.get("signature")
+    if not basemodel or not signature:
+        return {"model": model_name, "error": "missing basemodel or signature"}
+
+    api_key_env = model_config.get("api_key_env")
+    api_key = os.getenv(api_key_env) if api_key_env else model_config.get("openai_api_key")
+    write_session_config_values(signature, {
+        "IF_TRADE": False,
+        "MARKET": market,
+        "MODEL_DATA_PATH": model_data_path,
+        "Ashare_DATA_PATH": market_data_path,
+        "Ashare_symbols": symbols_name,
+        "BAR_MODE": bar_mode,
+        "TRADING_STRATEGY_PROMPT_IDS": prompt_selection.get("strategy", []),
+        "TRADING_JOURNAL_PROMPT_IDS": prompt_selection.get("journal", []),
+    })
+
+    agent = AgentClass(
+        signature=signature,
+        basemodel=basemodel,
+        stock_symbols=stock_symbols,
+        mcp_config=mcp_service_configs,
+        log_path=model_data_path,
+        max_steps=max_steps,
+        max_retries=max_retries,
+        base_delay=base_delay,
+        initial_cash=initial_cash,
+        init_date=init_date,
+        openai_base_url=model_config.get("openai_base_url"),
+        openai_api_key=api_key,
+    )
+    await agent.initialize()
+    await agent.run_date_range(init_date, end_date)
+    return {"model": model_name, "signature": signature, "summary": agent.get_position_summary()}
+
+
 async def main(config_path=None): # config_path: Configuration file path, if None use default config
     config = load_config(config_path) # Load configuration file
 
@@ -184,12 +225,41 @@ async def main(config_path=None): # config_path: Configuration file path, if Non
     verbose = agent_config.get("verbose", False)
     model_data_path = log_config.get("model_data_path", "./data/agent_data_astock/sse_50_day")
     Ashare_data_path = log_config.get("Ashare_data_path", "./data/Astocks")
+    ashare_symbols_name = log_config.get("Ashare_symbols")
+    bar_mode = log_config.get("BAR_MODE", "daily")
+    ashare_symbols = load_symbols(ashare_symbols_name)
     prompt_selection = config.get("prompt_selection", {})
 
     model_names = [m.get("name", m.get("signature")) for m in enabled_models] # Display enabled model information
+    signatures = [m.get("signature") for m in enabled_models if m.get("signature")]
+    if len(signatures) != len(set(signatures)):
+        raise ValueError("Enabled models must use unique signatures for concurrent accounts")
 
     print(f"🚀 Starting trading experiment, 📅 Date range: {INIT_DATE} to {END_DATE}, 🤖 Agent type: {agent_type}, Model list: {model_names}")
     print(f"⚙️  Agent config: max_steps={max_steps}, max_retries={max_retries}, base_delay={base_delay}, initial_cash={initial_cash}, verbose={verbose}")
+
+    if agent_config.get("concurrent_models", True):
+        tasks = [
+            run_model(
+                item, AgentClass, market, INIT_DATE, END_DATE, ashare_symbols,
+                model_data_path, Ashare_data_path, ashare_symbols_name, bar_mode,
+                prompt_selection, max_steps, max_retries, base_delay, initial_cash,
+            )
+            for item in enabled_models
+        ]
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+        for result in results:
+            if isinstance(result, Exception):
+                print(f"Model failed: {result}")
+            elif result.get("error"):
+                print(f"Model {result['model']} skipped: {result['error']}")
+            else:
+                summary = result["summary"]
+                print(f"Model {result['model']} ({result['signature']}) completed")
+                print(f"  Latest date: {summary.get('latest_date')}")
+                print(f"  Total records: {summary.get('total_records')}")
+                print(f"  Cash balance: {summary.get('positions', {}).get('CASH', 0):,.2f}")
+        return
 
     for model_config in enabled_models: # Read basemodel and signature directly from configuration file
         model_name = model_config.get("name", "unknown")
@@ -211,22 +281,23 @@ async def main(config_path=None): # config_path: Configuration file path, if Non
         print(f"🤖 Processing model: {model_name}, 📝 Signature: {signature}, 🔧 BaseModel: {basemodel}")
 
         # 统一拼接逻辑：基础路径 / 类型 / 签名
-        position_file = Path(model_data_path) / "position" / "position.jsonl"
+        position_file = Path(model_data_path) / signature / "position" / "position.jsonl"
 
-        # If position file doesn't exist, reset config to start from INIT_DATE
+        # A missing position file creates only this signature's account.
         if not position_file.exists(): # Clear the shared config file for fresh start
-            runtime_env_path = _resolve_runtime_env_path()
-            if os.path.exists(runtime_env_path):
-                os.remove(runtime_env_path)
-                print(f"🔄 Position file not found, cleared config for fresh start from {INIT_DATE}")
+            # Session state is isolated by signature; never clear another agent's runtime file.
+            print(f"Position file not found; account will start from {INIT_DATE}")
 
-        write_config_value("SIGNATURE", signature) # Write config values to shared config file (from .env RUNTIME_ENV_PATH)
-        write_config_value("IF_TRADE", False)
-        write_config_value("MARKET", market)
-        write_config_value("MODEL_DATA_PATH", model_data_path)
-        write_config_value("Ashare_DATA_PATH", Ashare_data_path)
-        write_config_value("TRADING_STRATEGY_PROMPT_IDS", prompt_selection.get("strategy", []))
-        write_config_value("TRADING_JOURNAL_PROMPT_IDS", prompt_selection.get("journal", []))
+        write_session_config_values(signature, {
+            "IF_TRADE": False,
+            "MARKET": market,
+            "MODEL_DATA_PATH": model_data_path,
+            "Ashare_DATA_PATH": Ashare_data_path,
+            "Ashare_symbols": ashare_symbols_name,
+            "BAR_MODE": bar_mode,
+            "TRADING_STRATEGY_PROMPT_IDS": prompt_selection.get("strategy", []),
+            "TRADING_JOURNAL_PROMPT_IDS": prompt_selection.get("journal", []),
+        })
         print(f"✅ Runtime config initialized: SIGNATURE={signature}, MARKET={market}")
 
         # Select symbols based on agent type and market, Crypto agents don't use stock_symbols parameter

@@ -13,7 +13,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from agent.general_tools import get_config_value, write_config_value, _load_runtime_env
+from agent.general_tools import (
+    get_session_config_value,
+    write_session_config_value,
+)
 from agent.price_tools import get_trade_price, get_latest_position, get_open_prices, get_yesterday_date, get_yesterday_open_and_close_price, get_yesterday_profit
 
 project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -23,19 +26,37 @@ mcp = FastMCP("TradeTools")
 def _extract_trade_day(date_str: str) -> str:
     return date_str[:10]  # YYYY-MM-DD
 
+
+def _resolve_trade_context(account_id: str, trade_date: str) -> tuple[str, str]:
+    """Validate the explicit account/date pair required for concurrent trading."""
+    signature = str(account_id or "").strip()
+    if not signature:
+        raise ValueError("account_id is required")
+    today_date = str(trade_date or "").strip()
+    if not today_date:
+        raise ValueError("trade_date is required")
+    return signature, today_date
+
 def _position_lock(signature: str):
     """跨平台文件锁（Windows + Linux/Mac）"""
     class _Lock:
         def __init__(self, name: str):
-            log_path = get_config_value("MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day/")
+            log_path = get_session_config_value(
+                name, "MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day/"
+            )
             base_dir = Path(log_path) / name
             base_dir.mkdir(parents=True, exist_ok=True)
             self.lock_path = base_dir / ".position.lock"
-            self._fh = open(self.lock_path, "a+")
+            self._fh = open(self.lock_path, "a+b")
 
         def __enter__(self):
             if sys.platform == "win32":
                 # Windows：用 msvcrt 锁定文件开头1字节
+                self._fh.seek(0)
+                if self._fh.read(1) == b"":
+                    self._fh.seek(0)
+                    self._fh.write(b"0")
+                    self._fh.flush()
                 self._fh.seek(0)
                 msvcrt.locking(self._fh.fileno(), msvcrt.LK_LOCK, 1)
             else:
@@ -54,7 +75,7 @@ def _position_lock(signature: str):
 
     return _Lock(signature)
 @mcp.tool()
-def buy(symbol: str, amount: int) -> Dict[str, Any]:
+def buy(symbol: str, amount: int, account_id: str, trade_date: str) -> Dict[str, Any]:
     """
     Buy stock function
 
@@ -86,12 +107,7 @@ def buy(symbol: str, amount: int) -> Dict[str, Any]:
     """
     # Step 1: Get environment variables and basic information
     # Get signature (model name) from environment variable, used to determine data storage path
-    signature = get_config_value("SIGNATURE")
-    if signature is None:
-        raise ValueError("SIGNATURE environment variable is not set")
-
-    # Get current trading date from environment variable
-    today_date = get_config_value("TODAY_DATE")
+    signature, today_date = _resolve_trade_context(account_id, trade_date)
 
     # Auto-detect market type based on symbol format
     if symbol.endswith((".SH", ".SZ")):
@@ -142,7 +158,7 @@ def buy(symbol: str, amount: int) -> Dict[str, Any]:
         # Use get_open_prices function to get the opening price of specified stock for the day
         # If stock symbol does not exist or price data is missing, KeyError exception will be raised
         try:
-            mode = get_config_value("BAR_MODE", "daily")  # daily / hourly
+            mode = get_session_config_value(signature, "BAR_MODE", "daily")
             this_symbol_price = get_trade_price(today_date, symbol, market, mode)
         except KeyError:
             # Stock symbol does not exist or price data is missing, return error message
@@ -199,7 +215,9 @@ def buy(symbol: str, amount: int) -> Dict[str, Any]:
             # Build file path: {project_root}/data/{log_path}/{signature}/position/position.jsonl
             # Use append mode ("a") to write new transaction record
             # Each operation ID increments by 1, ensuring uniqueness of operation sequence
-            log_path = get_config_value("MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day")
+            log_path = get_session_config_value(
+                signature, "MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day"
+            )
             position_file_path = os.path.join(log_path, signature, "position", "position.jsonl")
             with open(position_file_path, "a") as f:
                 # Write JSON format transaction record, containing date, operation ID, transaction details and updated position
@@ -218,8 +236,7 @@ def buy(symbol: str, amount: int) -> Dict[str, Any]:
                     + "\n"
                 )
             # Step 7: Return updated position
-            write_config_value("IF_TRADE", True)
-            print("IF_TRADE", get_config_value("IF_TRADE"))
+            write_session_config_value(signature, "IF_TRADE", True)
     return new_position
 
 def _get_today_buy_amount(symbol: str, today_date: str, signature: str) -> int:
@@ -234,7 +251,9 @@ def _get_today_buy_amount(symbol: str, today_date: str, signature: str) -> int:
     Returns:
         Total shares bought today
     """
-    log_path = get_config_value("MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day")
+    log_path = get_session_config_value(
+        signature, "MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day"
+    )
     position_file_path = os.path.join(log_path, signature, "position", "position.jsonl")
 
     if not os.path.exists(position_file_path):
@@ -257,7 +276,7 @@ def _get_today_buy_amount(symbol: str, today_date: str, signature: str) -> int:
     return total_bought_today
 
 @mcp.tool()
-def sell(symbol: str, amount: int) -> Dict[str, Any]:
+def sell(symbol: str, amount: int, account_id: str, trade_date: str) -> Dict[str, Any]:
     """
     Sell stock function
 
@@ -290,12 +309,7 @@ def sell(symbol: str, amount: int) -> Dict[str, Any]:
     """
     # Step 1: Get environment variables and basic information
     # Get signature (model name) from environment variable, used to determine data storage path
-    signature = get_config_value("SIGNATURE")
-    if signature is None:
-        raise ValueError("SIGNATURE environment variable is not set")
-
-    # Get current trading date from environment variable
-    today_date = get_config_value("TODAY_DATE")
+    signature, today_date = _resolve_trade_context(account_id, trade_date)
 
     # Auto-detect market type based on symbol format
     if symbol.endswith((".SH", ".SZ")):
@@ -342,7 +356,7 @@ def sell(symbol: str, amount: int) -> Dict[str, Any]:
         # If stock symbol does not exist or price data is missing, KeyError exception will be raised
         try:
             #this_symbol_price = get_open_prices(today_date, [symbol], market=market)[f"{symbol}_price"]
-            mode = get_config_value("BAR_MODE", "daily")  # daily / hourly
+            mode = get_session_config_value(signature, "BAR_MODE", "daily")
             this_symbol_price = get_trade_price(today_date, symbol, market, mode)
         except KeyError:
             # Stock symbol does not exist or price data is missing, return error message
@@ -404,7 +418,9 @@ def sell(symbol: str, amount: int) -> Dict[str, Any]:
         # Use append mode ("a") to write new transaction record
         # Each operation ID increments by 1, ensuring uniqueness of operation sequence
 
-        log_path = get_config_value("MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day")
+        log_path = get_session_config_value(
+            signature, "MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day"
+        )
         position_file_path = os.path.join(log_path, signature, "position", "position.jsonl")
 
         with open(position_file_path, "a") as f:
@@ -425,7 +441,7 @@ def sell(symbol: str, amount: int) -> Dict[str, Any]:
             )
 
         # Step 7: Return updated position
-        write_config_value("IF_TRADE", True)
+        write_session_config_value(signature, "IF_TRADE", True)
     return new_position
 
 if __name__ == "__main__":

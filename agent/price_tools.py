@@ -11,7 +11,7 @@ from typing import Dict, List, Optional, Tuple, Any
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
-from agent.general_tools import get_config_value
+from agent.general_tools import get_config_value, get_session_config_value
 from agent.market_data import available_dates, get_record, name_mapping
 
 # 运行时变量， "model_data_path": "./data/agent_data_astock/sse_50_hour"
@@ -428,9 +428,9 @@ def get_open_prices(
 
 def get_trade_price(today_date, symbol, market, mode="daily"):
     if mode == "daily":
-        return get_open_prices(today_date[:10], [symbol], market)[f"{symbol}_price"]
+        return get_open_prices(today_date[:10], [symbol], market=market)[f"{symbol}_price"]
     else:
-        return get_open_prices(today_date, [symbol], market)[f"{symbol}_price"]
+        return get_open_prices(today_date, [symbol], market=market)[f"{symbol}_price"]
 
 def get_yesterday_open_and_close_price(
     today_date: str, symbols: List[str], merged_path: Optional[str] = None, market: str = "cn"
@@ -612,7 +612,9 @@ def get_today_init_position(today_date: str, signature: str) -> Dict[str, float]
     Returns:
         {symbol: weight} 的字典；若未找到对应日期，则返回空字典。
     """
-    MODEL_DATA_PATH = get_config_value("MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day")
+    MODEL_DATA_PATH = get_session_config_value(
+        signature, "MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day"
+    )
     position_file = Path(MODEL_DATA_PATH) / signature / "position" / "position.jsonl"
 
     position_file = Path(position_file)
@@ -668,7 +670,9 @@ def get_latest_position(today_date: str, signature: str) -> Tuple[Dict[str, floa
     base_dir = Path(__file__).resolve().parents[1]
 
     # Get log_path from config, default to "agent_data" for backward compatibility
-    MODEL_DATA_PATH = get_config_value("MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day")
+    MODEL_DATA_PATH = get_session_config_value(
+        signature, "MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day"
+    )
 
     # Handle different path formats:
     # - If it's an absolute path (like temp directory), use it directly
@@ -784,14 +788,16 @@ def add_no_trade_record(today_date: str, signature: str):
     base_dir = Path(__file__).resolve().parents[1]
 
     # Get log_path from config, default to "agent_data" for backward compatibility
-    log_path = get_config_value("LOG_PATH", "./data/agent_data")
+    log_path = get_session_config_value(signature, "LOG_PATH", "./data/agent_data")
 
     # Handle different path formats:
     # - If it's an absolute path (like temp directory), use it directly
     # - If it's a relative path starting with "./data/", remove the prefix and prepend base_dir/data
     # - Otherwise, treat as relative to base_dir/data
  
-    MODEL_DATA_PATH = get_config_value("MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day")
+    MODEL_DATA_PATH = get_session_config_value(
+        signature, "MODEL_DATA_PATH", "./data/agent_data_astock/sse_50_day"
+    )
     position_file = Path(MODEL_DATA_PATH) / signature / "position" / "position.jsonl"
     with position_file.open("a", encoding="utf-8") as f:
         f.write(json.dumps(save_item) + "\n")

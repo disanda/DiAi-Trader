@@ -16,7 +16,7 @@ from typing import Dict, List, Optional
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(PROJECT_ROOT))
 #from utils.ashare_symbol import sse_50_symbols
-from agent.general_tools import get_config_value
+from agent.general_tools import get_config_value, get_session_config_value
 from agent.price_tools import (format_price_dict_with_names, get_open_prices,
                                get_today_init_position, get_yesterday_date,
                                get_yesterday_open_and_close_price,
@@ -91,7 +91,7 @@ agent_system_prompt_astock = """
 
 # ── 自定义提示词加载工具函数 ──────────────────────────────────────────────
 
-def _load_selected_custom_prompt(filepath: Path, config_key: str) -> str:
+def _load_selected_custom_prompt(filepath: Path, config_key: str, signature: str | None = None) -> str:
     """
     从单个 JSON 文件中读取「已启用」的自定义提示词并拼接返回。
 
@@ -106,7 +106,11 @@ def _load_selected_custom_prompt(filepath: Path, config_key: str) -> str:
     try:
         with open(filepath, "r", encoding="utf-8") as f:
             data = json.load(f)
-        selected_ids = {str(value) for value in (get_config_value(config_key, []) or [])}
+        configured = (
+            get_session_config_value(signature, config_key, [])
+            if signature else get_config_value(config_key, [])
+        )
+        selected_ids = {str(value) for value in (configured or [])}
         selected_parts = []
         for item in data.get("prompts", []):
             if str(item.get("id")) in selected_ids:
@@ -120,14 +124,14 @@ def _load_selected_custom_prompt(filepath: Path, config_key: str) -> str:
         return ""
 
 
-def get_active_strategy_prompt() -> str:
+def get_active_strategy_prompt(signature: str | None = None) -> str:
     """返回当前启用的交易策略自定义提示词"""
-    return _load_selected_custom_prompt(STRATEGY_PROMPT_FILE, "TRADING_STRATEGY_PROMPT_IDS")
+    return _load_selected_custom_prompt(STRATEGY_PROMPT_FILE, "TRADING_STRATEGY_PROMPT_IDS", signature)
 
 
-def get_active_journal_prompt() -> str:
+def get_active_journal_prompt(signature: str | None = None) -> str:
     """返回当前启用的日志格式自定义提示词"""
-    return _load_selected_custom_prompt(JOURNAL_PROMPT_FILE, "TRADING_JOURNAL_PROMPT_IDS")
+    return _load_selected_custom_prompt(JOURNAL_PROMPT_FILE, "TRADING_JOURNAL_PROMPT_IDS", signature)
 
 
 # ── 主提示词生成函数 ──────────────────────────────────────────────────────
@@ -177,9 +181,14 @@ def get_agent_system_prompt_astock(today_date: str, signature: str, stock_symbol
         today_buy_price=today_buy_price_display,
         current_profit=current_profit,
     )
+    base_prompt = (
+        f"并发交易上下文：account_id={signature}，trade_date={today_date}。\n"
+        "调用 buy 或 sell 时必须显式传入这两个参数，禁止使用其他账户或日期。\n\n"
+        + base_prompt
+    )
 
     # 追加用户自定义交易策略提示词（仅策略部分；日志格式在 _write_daily_journal 中使用）
-    strategy_addon = get_active_strategy_prompt()
+    strategy_addon = get_active_strategy_prompt(signature)
     if strategy_addon:
         base_prompt += (
             "\n\n---\n"

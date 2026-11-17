@@ -1,9 +1,22 @@
 import json
 import os
+import hashlib
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
-from dotenv import load_dotenv
+try:
+    from dotenv import load_dotenv
+except ImportError:  # Runtime config still works when dotenv is not installed.
+    def load_dotenv():
+        return False
+
 load_dotenv()
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 def _resolve_runtime_env_path() -> str: 
 #确定“运行期配置文件”存放路径
@@ -35,6 +48,87 @@ def _load_runtime_env() -> dict:
     except Exception:
         pass
     return {}
+
+
+def _resolve_session_env_path(signature: str) -> Path:
+    """Return the isolated runtime-config path for one agent account."""
+    if not isinstance(signature, str) or not signature.strip():
+        raise ValueError("signature is required")
+    runtime_path = Path(_resolve_runtime_env_path())
+    digest = hashlib.sha256(signature.strip().encode("utf-8")).hexdigest()[:16]
+    session_dir = runtime_path.parent / "runtime_sessions"
+    session_dir.mkdir(parents=True, exist_ok=True)
+    return session_dir / f"session-{digest}.json"
+
+
+@contextmanager
+def _session_lock(signature: str):
+    """Serialize read-modify-write updates across MCP worker processes."""
+    session_path = _resolve_session_env_path(signature)
+    lock_path = session_path.with_suffix(".lock")
+    handle = open(lock_path, "a+b")
+    try:
+        if os.name == "nt":
+            handle.seek(0)
+            if handle.tell() == 0:
+                handle.write(b"0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        yield session_path
+    finally:
+        try:
+            handle.seek(0)
+            if os.name == "nt":
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        finally:
+            handle.close()
+
+
+def _load_session_env(signature: str) -> dict:
+    path = _resolve_session_env_path(signature)
+    try:
+        if path.exists():
+            value = json.loads(path.read_text(encoding="utf-8"))
+            if isinstance(value, dict) and value.get("SIGNATURE") == signature:
+                return value
+    except (OSError, ValueError, json.JSONDecodeError):
+        pass
+    return {}
+
+
+def get_session_config_value(signature: str, key: str, default=None):
+    """Read one agent's runtime value without consulting another agent's state."""
+    return _load_session_env(signature).get(key, default)
+
+
+def write_session_config_values(signature: str, values: dict[str, Any]) -> None:
+    """Atomically update one agent's isolated runtime configuration."""
+    if not isinstance(values, dict):
+        raise TypeError("values must be a dictionary")
+    with _session_lock(signature) as path:
+        current = _load_session_env(signature)
+        current.update(values)
+        current["SIGNATURE"] = signature
+        descriptor, temporary = tempfile.mkstemp(
+            prefix=f".{path.stem}-", suffix=".tmp", dir=path.parent
+        )
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                json.dump(current, handle, ensure_ascii=False, indent=2)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary, path)
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+
+
+def write_session_config_value(signature: str, key: str, value: Any) -> None:
+    write_session_config_values(signature, {key: value})
 
 def get_config_value(key: str, default=None): 
 # 统一配置文件读取入口
