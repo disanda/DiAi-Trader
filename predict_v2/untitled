@@ -1,0 +1,371 @@
+
+# 阿里视频生成模型 - WAN
+
+和腾讯的混元模型同期发布，内容如下：
+
+- 论文题目：Wan: Open and Advanced Large-Scale Video Generative Models
+- 链接：https://arxiv.org/abs/2503.20314
+- 时间线：[Submitted on 26 Mar 2025 (v1), last revised 19 Apr 2025 (this version, v2)]
+- 项目页：https://wan.video/blog/wan2.2
+
+# 1. 数据预处理
+
+和混元类似，但这里是三类模态一同展示：
+
+￼
+
+Wan 数据的分辨率有3个档位（192P → 480P → 720P ），而HunyuanVideo 是4级（256p → 360p → 540p → 720p → SFT）
+
+过滤方法的区别：
+
+    HunyuanVideo    Wan
+工具  VideoCLIP 去重、DOVER 美学、光流运动速度、内部 OCR、YOLOX 类水印/边框/Logo、清晰度模型、PySceneDetect+Transnet v2 转场    LAION-5B 美学、OCR 文字覆盖率、模糊分、NSFW 安全分、水印/Logo、黑边裁剪、过曝检测、合成图污染检测（<10% 污染即显著掉点）、时长/分辨率约束
+独有  —   视觉文本合成：数亿张白底中文渲染图 + 多 OCR → Qwen2-VL 生成描述
+
+# 2.模型结构
+
+模型架构 和SD3, HunyuanVideo类似，总结就两点：
+
+- 终端的输入输出模型用VAE，训练的时候损失会加GAN
+- 潜空间特征压缩到一定比例，并用DiT扩散模型融合特征
+
+￼
+
+# 2.1 VAE计算压缩 
+
+为了压缩计算不爆显存，Wan-VAE（3D 因果 VAE）内部采用特征缓存机制(注意不是 DiT 的扩散缓存）。
+
+帧缓存的方式包是将视频帧序列切分为多个chunk，每个chunk不超过4帧，每次仅处理一个chunk如图：
+
+￼
+
+- 图 6(a)：
+    - 默认设置（因果 Conv3D，kernel=3，stride=1，帧数不变）
+    - Chunk 0 输入 = [灰圈 零填充][灰圈 零填充][青 0]。因为 kernel=3 且要求因果，输出 0 需要回看 2 帧，而序列开头没有历史，所以用 2 个 dummy 零帧把 cache 缓冲区初始化。箭头从两个零填充帧和第 0 帧一起汇入输出 0。
+    - Chunk 1 输入 = [灰圈 Cache padding][斜纹青圈 = 从 chunk 0 缓存下来的第 0 帧特征][青 1][青 2][青 3][青 4]…
+        * 输出 1 ← {cache padding, 缓存帧, f1}
+        * 输出 2 ← {缓存帧, f1, f2}
+        * 输出 3 ← {f1, f2, f3}
+        * 输出 4 ← {f2, f3, f4}
+    - 顶部那条黑色实线箭头就是 "写入缓存" 的动作：chunk 0 尾部的特征被搬到 chunk 1 头部。之后每个 chunk 都复用上一 chunk 的最后 2 帧特征作 cache，丢弃过期历史。
+    - 注意 chunk 1 里的灰色 "Cache padding" 只有 1 个——因为 chunk 0 真实帧只有 1 帧，kernel=3 需要 2 个历史槽位，所以用 1 个零 + 1 个真实缓存凑齐。
+
+- 图 6(b)：
+    - 2× 时间下采样（stride=2）
+    - Chunk 0 = [青 0]，无显式零填充；
+    - Chunk 1 = [斜纹圈（标注为 Cache padding）][青 1][青 2][青 3][青 4]。
+        - 输出 1 ← {缓存帧, f1, f2}，
+        - 输出 2 ← {f2, f3, f4}，
+        - 4 帧输入恰好产出 2 个输出，严格满足 2× 下采样。
+    - 关键差异：这里 cache 只有 1 帧。因为 stride=2、kernel=3 时，输出 o_j 只依赖输入 {x_{2j−2}, x_{2j−1}, x_{2j}}，跨 chunk 边界只需要 1 帧历史。
+    - 若照搬 (a) 补 2 帧，输出长度会多出 1 帧、破坏 2× 的下采样比例——所以论文明确说"只在非首个 chunk 上使用单帧 cache padding，以保证维度一致性"。
+
+图6 不是孤立的技巧，而是 Wan-VAE 三项设计协同：
+
+- RMSNorm 替换 GroupNorm（保因果）
+- 3D 因果卷积结构（让 cache 合法）
+- 帧级特征缓存（让长视频可 inference）
+
+三者共同把 Wan-VAE 压缩到 127M 参数、4×8×8 的时空压缩率，并支撑了后续 DiT 训练与推理对长视频 latent 的需求。
+
+相较于 HunyuanVideo的整体编码或简单 tiled 方案，Wan 的特征缓存把"长视频 VAE 推理”的视觉序列特征压缩到局部chunk，从而支持任意长度 1080p 编解码。
+
+>这里3D卷积缓存思想与 LLM 推理中的 KV-Cache 在"用历史最小状态换无限长度”是类似的
+
+看下720p  25 fps的压缩性能对比：
+
+￼
+
+# 2.2 模型结构
+
+模型的训练结构如下：
+
+￼
+
+其中DiT的block结构如下：
+
+￼
+
+# 3. 推理数据重构
+
+* 推理时，用户随手打的是几个短词。
+* 训练时，每个视频配的 caption 又长又结构化（含风格、运镜、光线、氛围）。
+
+造成： 训练数据分布 ≠ 推理输入数据分布
+
+为此, WAN对用户输入的prompt进行改写：
+
+￼
+
+上表对应三条改写原则：
+
+- 原则 1：补细节但不改变原意，增强完整性与视觉吸引力 
+    - 行 1 补了：魁梧身材、皮革铠甲、带角头盔、凶猛表情、猛犸长毛獠牙怒吼、荒凉冰原与远山轮廓、冷色调光线。主体关系（维京战士 vs 猛犸、黄昏、雪地）一个没动。 
+    - 行 2 补了：驾驶员穿救生衣和安全头盔、专注兴奋表情；海豚光滑皮肤、跃出水面又灵活潜回；蓝天阳光、波光海面、远处白云。
+
+
+- 原则 2：加入自然的运动属性（按主体类别补动作），让运动更流畅 这是对视频模型最关键的一条。
+    - 行 2 原文只有 "chasing dolphins"，改写变成"a pod of dolphins leaping out of the vast ocean"＋"occasionally leaping out of the water and diving back in with agility"——把"追"细化成跃出→回落的完整动作链，避免生成一群几乎不动的海豚。
+    - 行 3 把 "pay homage" 细化为 "bowing their heads in homage"，
+    - 行 1 保留并强化 "snowflakes swirling"、"roars angrily"。
+
+- 原则 3：结构对齐后训练 caption（风格 → 内容概述 → 详细描述） 
+    - 三行的开头分别是 "An epic battle scene" / "In a documentary photography style" / "In a surrealist style"，
+    - 结尾分别是 "dynamic close-up shot from a high-angle perspective" / "medium shot in a tracking perspective" / "close-up shot from a high-angle perspective"。
+
+>总体而言，是将prompt改写为 模型训练的 caption 模板
+
+另外两个细节
+
+- 风格词"注入"
+    - 行 2 用户没说纪录片、也没说超现实，
+    - 行 3 用户更没提超现实——但 LLM 补上了风格前缀。
+
+该策略是训练时每个视频配多种长度（长/中/短）× 多种风格（正式/口语/诗性）的 caption，所以推理时 LLM 可以"挑"一个风格去接，改写结果仍落在训练分布内。两条策略是一起打的：训练端铺开风格分布，推理端挑一个对齐。
+
+- 镜头语言被显式写入，也是与训练数据对齐。
+
+Wan 的 caption 模型评测维度里专门有 CameraAngle、CameraMotion、Style、Color，还专门标注了运镜与角度数据。
+
+理由是这些特征连 GPT-4o、Gemini Pro 都预测不准，需要特别标注。
+
+# 4. Wan-Bench 评测框架
+
+评测模型的数据集称为Benchmarks，
+
+这里自建了Wan-Bench，用于评测"lack alignment with human perception”，如把 "Camera Control"、"Action Instruction Following" 列为独立维度，在上一节改写prompt时也把"怎么拍"写进文本，恰好是在这些维度上给模型更明确的条件。
+
+图13和图14 分别展示Wan-Bench”定性"与"定量”数据：
+
+￼
+
+## 4.1 定性数据
+
+- Figure 13 用一张维度图展示 Wan-Bench 评测框架覆盖的全部 14 个细粒度指标（定性结构）
+
+一级维度    细粒度指标   评测手段（§4.6）
+Dynamic Quality（6）  Large Motion Generation RAFT 光流幅值
+    Human Artifacts 自训 YOLOv3（在 2 万张人工标注的 AI 生成图上训练）
+    Pixel-level Stability   光流找静态区域 → 帧间差
+    ID Consistency  帧级 DINO 特征相似度（人/动物/物体三类 prompt）
+    Physical Plausibility   Qwen2-VL 视频问答查物理违背（穿模、逆重力）
+    Smoothness  Qwen2-VL 判运动流畅性
+Image Quality（3）    Comprehensive Image Quality MANIQA + LAION-Aesthetic + MUSIQ 三者平均
+    Scene Generation Quality    帧间 CLIP 相似度 + 帧-文 CLIP 相似度，加权平均
+    Stylization Ability Qwen2-VL 帧级问答
+Instruction Follow（5）   Camera Control  5 种运镜（摇/升/推拉/航拍/跟拍），130 条定制 prompt；前者用 RAFT 光流，复杂运镜用 Qwen2-VL
+    Action Instruction Following    Qwen2-VL + 关键帧，查动作对齐/完成/伪影
+    Single Object / Multiple Objects / Spatial Positions    Qwen2-VL 预测类别、数量、空间关系，取准确帧比例均值
+
+> 上述设计原则是：简单任务用传统检测器，复杂任务用 MLLM
+
+注意Instruction Follow 里的 5 个指标几乎全部依赖 Qwen2-VL 单一裁判，而 Dynamic Quality 里的物理合理性/平滑性同样用 Qwen2-VL——裁判集中度较高。
+
+## 4.2 定量数据
+
+
+- Figure 14 用柱状图展示每个维度下 prompt 的数量分布（定量配比）——前者回答"Wan-Bench 评什么"，后者回答"每项评多少条"
+
+排名  维度  prompt 数    排名  维度  prompt 数
+1   Large Motion Generation ≈157    8   Stylization Ability ≈90
+2   Physical Plausibility   ≈147    9   Action Follow   ≈87
+3   ID Consistency  ≈145    10  Scene Quality   ≈86
+4   Camera Control  130（正文明确）   11  Spatial Positions   ≈84
+5   Single Object   ≈125            
+
+## 4.3 总结
+
+1. 裁判集中度：14 个指标中至少 6 个直接由 Qwen2-VL 打分（物理合理性、平滑性、风格、物体数量、空间关系、动作跟随）。MLLM 裁判存在已知偏置（偏好冗长描述、对特定风格偏好、与被评模型分布相近的提示词更宽容），这会系统性影响Instruction Follow 这一整个一级维度。
+2. "human-aligned" 的主张存在张力：论文自己用 5,000+ 人类比较去标定权重，但同期的 Table 3 人工评测里，Wan14B 对 CN-TopA 的 overall ranking 胜率只有 44.0%、matching 46.0%——均低于 50%，而 Wan-Bench 的加权分却给出 Wan14B 0.724 > CNTopA 0.693。这两套评测对同一模型对给出了相反排序，论文没有讨论这个矛盾。
+3. 饱和维度几乎不携带信息，却仍占 1/3 的指标数量和 7% 的 prompt。真正的判别力集中在 Smoothness / Stylization / Camera Control 这三个维度上，而 Wan14B 在其中两个并不占优。
+4. 图 14 的实际用途是"成本披露"：它告诉读者每个维度花了多少标注/生成预算，从而判断哪个分数更可信——样本少的维度，分数噪声更大。Human Artifacts 只有 59 条，Wan14B 的 0.691 与 CN-TopA 的 0.833 之间的差距，置信度是全表最低的。
+
+
+#5.  I2V 模型框架
+
+
+￼
+
+- 条件帧的构造（左上） 第一帧（红框）后面接一叠 0-padding frames（灰框）, 只有第 1 帧是真实图像，其余全是零填充帧。零填充是为了让条件和目标视频的帧数对齐（目标视频是 1+T 帧）。
+
+- 压缩（Wan-Encoder） 条件帧序列经 Wan-VAE 编码为 condition latent z_c，其shape = [c, t, h, w]，其中 c=16（latent 通道）、t=1+(T−1)/4、h=H/8、w=W/8。
+
+- 三元通道拼接（图中 X_t / latent / mask 三摞）:
+    -  z_t（带噪 latent）、z_c（条件 latent）、m（mask）沿通道轴拼成一个张量送进 DiT
+    - I2V 的 DiT 输入通道数变成 2c + s（s 是 VAE 的时间 stride=4），而 T2V 只有 c。
+    - 这里需要微调一个额外的投影层，并与 T2V checkpoint 无缝继承、零扰动起步微调。
+
+- 噪声侧（扩散过程） Timestep t 与 X_t 一起进 N × DiT Blocks，输出经 Wan-Decoder 解码成视频。
+
+- 条件注入的第二条通路（左下绿框） 
+    - 第一帧额外送 CLIP Image Encoder，一个 3 层 MLP ， 得到全局上下文
+    - 文本送入umT5 得到文本特征
+    - 上述两者一起送进 Decoupled Cross-Attention 注入 DiT。
+
+# 6. 统一可控生成与编辑框架
+
+基于 Wan2.1 的 可控生成如下：
+
+￼
+
+分框架图 (a) 、Context Tokenization 流水线图(b) ：
+
+## 6.1 框架与训练模式(图a)
+
+    - 主干就是标准的 Wan：文本 → umT5 → N × DiT Blocks（配 Timestep t）→ Video VAE Decoder → 输出视频。
+    - 差别在 DiT 的输入端多了 Noise Channels 和 Context 两条支路，图上给出两条互斥的训练路径：
+
+    Fully Fine-tuning全量微调   Context Adapter Tuning插拔式适配器
+接法  Noise Channels ⊕ Context 通道拼接，直接进 DiT   Context 经可插拔的 Context Block（虚线框）以 Res-Tuning 方式注入 DiT
+权重  整个 Wan 全量微调 不动基座权重，只训新增模块
+代价  高   "模型总规模增大"，但基座零改动
+
+## 6.2 Context Tokenization (图b)
+
+图例三个符号：Ⓒ 通道拼接、Ⓟ 帧预处理器、⊗ 概念解耦（Concept Decoupling）。
+
+论文正文给出了F_c 与F_k定义（§5.2.1）：
+
+```
+F_c = F × M        （reactive frames：要修改的像素）
+F_k = F × (1 − M)  （inactive frames：要保留的像素）
+```
+
+用同一个 mask 把"要改的"和"要留的"拆到两个互补通道里，形状完全相同，都经 Wan-VAE 映射到与噪声 X 相同的 latent 空间，保证时空一致：
+- F_c（Reactive）：只保留 mask 内、将被改写的区域内容 → 携带结构信息
+- F_k（Inactive）：只保留 mask 外、将被保留的区域内容 → 携带外观信息
+
+两条输入通路：
+- 左侧 Reference Frames Preprocessing（企鹅参考图 F + 参考 mask M）：
+    - F 与 M 一起进 ⊗ 概念解耦 → F_c（灰色占位块）和 F_k（完整企鹅）
+    - M 直接 → Reshape
+- 右侧 Editing Frames Preprocessing（待编辑的摩托车视频 F + 编辑 mask M）：
+    - F 经 Ⓟ Frames Preprocessors 派生出五种条件图：Repainting（局部重绘）、Canny（边缘）、Depth（深度）、Pose（姿态）、Scribble（涂鸦）
+    - F 与 M 一起进 ⊗ → F_c（灰色块）与 F_k（原帧 + 灰色蒙版覆盖待编辑区）
+    - M → Reshape → Reshaped Mask
+
+汇聚成 Context:
+中间的浅色盒子把两条通路的产物合并，三者通道维拼接 Ⓒ → Context：
+- Reactive Frames Channels（绿色）：结构/待生成区
+- Inactive Frames Channels（彩色）：外观/待保留区
+- Reshaped Mask（黑白块）
+
+# 7.运动相机控制
+
+这里的条件是<相机位姿>，和前面像素级标签不同(如 mask、轨迹，几何量等），
+
+相机运动控制模块旨在通过利用相机轨迹来精确匹配视频的运动与视点。
+
+- 外参 [R,t]:  描述相机在世界坐标系中的旋转 R 与平移 t，决定"相机朝哪看、放在哪"。
+- 内参 K_f：描述相机自身的光学属性（焦距、主点、畸变），决定"视野有多宽"。
+- Plücker 坐标：把每个像素对应的那条"成像射线"用 6 维向量 (d,o×d)表示——其中 d 是射线方向，o×d 是矩项，把"射线经过哪些点、朝什么方向"编码成一组 6 维特征。它比单独的 [R,t] 多了"每像素几何"信息，比纯数值位姿多了几何结构，因此被验证为更适合视频扩散模型的相机参数化方式 
+
+基座 Wan 的 DiT 固定，新增微调模块：
+
+模块  状态
+Camera Encoder  🔥 可训练
+Camera Adapter  🔥 可训练
+Self Attention / Cross Attention / FFN  ❄️ 冻结
+
+具体如图：
+
+￼
+
+## 7.1 相机轨迹编码（左图）
+
+```
+RT = {r⁰, r¹, …, r^T}          相机轨迹序列
+  ↓
+Camera Pose [B, T, 12]         外参 [R,t] ∈ R^{3×4} → 12 维
+  ↓
+Plücker Embedding [B, T, H', W', 6]   ← 每像素一个 6 维光线表示
+  ↓
+N × ResBlock（带残差 ⊕）
+  ↓
+[B, T, H, W, C']               多层级相机运动特征
+```
+
+Plücker 坐标可以表达绕物体的视差、纵深变化这类单靠位姿矩阵表达不了的效应
+    - 「相机位姿」从一个每帧 12 维的稀疏全局量，转换成每帧 H'×W' 个 6 维（光线起点 3 维 + 方向 3 维）的密集像素级条件。
+    - 密集条件张量太大，用 PixelUnshuffle 把空间分辨率降下来、通道数升上去，对齐到 latent 空间的分辨率。
+    - 经 Plücker 编码后，每一帧的相机位姿就从一个 3×4 矩阵被展开为一张与画面等大的 6 通道"位姿图" ——这个张量正是 Figure 28 中 Camera Pose Encoder 的输入形状。
+
+## 7.2 视频帧编码 （中图）
+
+插入Camera Adapte，DiT block 的顺序是 Self Attention → Camera Adapter → Cross Attention → FFN。
+
+插入点是 自注意力之后、文本交叉注意力之前。
+
+这个位置有讲究：相机运动属于空间/几何信息，应当在自注意力完成内容建模之后、文本语义注入之前施加几何调制，避免文本描述与相机轨迹互相干扰。
+
+## 7.3 adaLN 式调制（右图）
+
+```
+Content Embedding [B, T*H*W, C]  → Reshape → [B, T, H, W, C]
+Camera Embedding  [B, T, H, W, C'] → ResBlock → [γ, β]
+                    ↓
+              Scale, Shift  ←  [γ, β]
+                    ↓
+Content Embedding [B, T*H*W, C]  （已调制）
+```
+
+对应正文公式：
+
+> f_i = (γ_i + 1) * f_{i-1} + β_i
+
+这里 "+1" 是精髓：γ、β 由两个零初始化卷积产生，
+所以初始化时该层是恒等映射（γ=0、β=0 → f_i = f_{i-1}），
+基座模型行为完全不变，训练从"什么都没加"开始平滑长出几何控制能力。
+
+另外，Camera Encoder 的 N 个 ResBlock 与 DiT block 数对齐，输出多层级特征，
+
+每个 DiT block 拿到各自的 γ/β → 实现分层级几何控制（粗层管全局构图与大运动，细层管局部形变）。
+
+## 7.4 训练与数据
+
+- 位姿来源：用 VGG-SfM 从训练视频中估计相机轨迹，筛选出具有显著相机运动的片段。
+- 数据规模：约 千个视频片段——即一千段左右。
+- 优化器：Adam，在 T2V 框架内训练该模块。
+
+> 在一千段数据上就把相机控制训出来，靠的就是"冻结 14B 基座 + 零初始化 adapter"这个组合的样本效率。
+
+# 8.视频到音频（V2A）生成框架
+
+让 Wan 输出的视频"自带声音”，框架如下：
+
+￼
+
+## 8.1 数据
+
+- 结构化文本：三段式结构化 caption（视频描述 + 环境声 + 背景乐分析）, 这里文本划分为3个颜色：
+    - 绿: The video description: a horse is running.
+    - 橙: This audio contains ambient sound: the sound of clip-clop.
+    - 蓝: This audio does not contain music.
+
+- 从视频生成数据集里筛，剔除无音轨、含说话/人声/唱歌的视频 → 约 1000 小时
+
+- caption = dense video description + Qwen2-audio 生成的音频专属 caption
+
+- 音频 caption 分两类：ambient sounds（环境声）与 musical compositions（音乐，标注 style / rhythm / melody / instrumentation）
+
+训练时以一定概率随机省略 ambient sound 和 music 的 caption，目的是强迫模型仅凭视觉线索建立跨模态关联，同时保留在有文本时利用文本的灵活性。靠文本描述。
+
+## 8.2 1D-VAE
+
+视频-音频同步要求的是帧级时间对应，而主流方案做法是把原始波形转 mel 频谱图，再用图像式 VAE 编码( mel + 图像 VAE + 2D patch )
+
+上述组合会把一维时间轴"折叠"进另一个维度，Wan 选择为同步性牺牲压缩效率，换一维潜空间。
+
+具体是在 DiT 骨干中，这 latent 必须被 patch 化并 reshape，这一"打平 + reshape"操作会破坏音频时间轴与视频的对齐关系，给"帧级同步"带来根本性障碍
+
+Wan 的对策是训练一个直接作用于原始波形的 1D-VAE，就是音频沿时间轴的序列长度——显式保留时间信息，使音频 latent 在时间维度上天然与视频 latent 对齐。这一改动看似只是把 2D latent 换成 1D latent，本质上是把"同步问题"从"事后 patch 对齐"提前到"编码器设计层面解决"。
+
+## 8.3 Temporal Alignment 
+
+- CLIP 提取帧级视觉 embedding（1024 维/帧），特征复制（feature replication） 做时间率适配，匹配音频特征的采样率
+- 同步后的视觉与声学特征经线性投影到统一的 1536 维 DiT latent 空间，逐元素相加完成多模态
+
+实现细节说得很具体：输入视频下采样到恰好 48 帧 / 12 秒，以保证帧级精确同步；latent 序列长度 256，batch size 1。
+
+
+
