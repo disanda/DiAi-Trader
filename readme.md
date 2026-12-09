@@ -7,7 +7,6 @@ http://www.diai.fun/
 页面如下:
 
 ![1](./figs/v1.1-1.png)
-￼
 
 之前版本-自定义股票集合的交易系统：
 
@@ -21,7 +20,9 @@ https://mp.weixin.qq.com/s/MEO3v1GOKjK3LA89k2zUeQ
 
 本文项目开源地址：
 
-项目前一版本地址：https://github.com/disanda/DiAi-Trader/blob/master/previous/readme_v1.0.md
+项目前一版本地址：
+
+https://github.com/disanda/DiAi-Trader/blob/master/previous_readme/readme_v1.0.md
 
 
 # 1.当前项目简介
