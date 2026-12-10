@@ -1,56 +1,362 @@
-/** Lazy-loaded A-share detail terminal. Each symbol reads only stocks/<symbol>.json. */
+/** Loads a symbol's history when its chart is opened. */
 (function () {
-  const BASE = './data/Astocks/stocks';
-  const UP = '#f85149', DOWN = '#3fb950', TEXT = '#e6edf3', MUTED = '#8b949e';
+  const averages = [
+    [5, chartTheme.blue, 'Solid'], [20, '#087b83', 'Dashed'], [60, '#78349d', 'Dotted'],
+    [120, '#ac5419', 'Dashed'], [250, '#a12863', 'Solid'],
+  ];
+  const bands = [
+    ['bollUp', '上轨', '#ac5419', 'Dashed'], ['bollMid', '中轨', chartTheme.blue, 'Solid'],
+    ['bollDn', '下轨', '#087b83', 'Dotted'],
+  ];
+  const macdLines = [['dif', 'DIF', chartTheme.blue, 'Solid'], ['dea', 'DEA', '#ac5419', 'Dashed']];
+  const indicatorColors = new Map([
+    ...averages.map(([days, color]) => [`MA${days}`, color]),
+    ...[...bands, ...macdLines].map(([, label, color]) => [label, color]),
+  ]);
+  const indicatorStyle = label => {
+    const color = indicatorColors.get(label);
+    return color ? ` style="color:${color}"` : '';
+  };
   const cache = new Map();
-  let modal, charts = [], active = null, request = null, version = 0, barTimer = null;
-  let timeframe = 'day', lower = 'amount';
+  let modal;
+  let charts = [];
+  let request;
+  let timeframe = 'day';
+  let lower = 'amount';
 
-  const n = v => Number.isFinite(Number(v)) ? Number(v) : null;
-  const fmt = (v, d = 2) => n(v) == null ? '-' : n(v).toFixed(d);
-  const date = v => { const s = String(v || ''); return s.length === 8 ? `${s.slice(0,4)}-${s.slice(4,6)}-${s.slice(6)}` : s; };
-  const cls = v => n(v) > 0 ? 'ast-up' : n(v) < 0 ? 'ast-down' : 'ast-flat';
+  const number = value => value == null || value === '' || !Number.isFinite(Number(value)) ? null : Number(value);
+  const format = (value, digits = 2) => number(value)?.toFixed(digits) ?? '—';
+  const percent = value => number(value) == null ? '—' : `${format(value)}%`;
+  const direction = value => value > 0 ? 'ast-up' : value < 0 ? 'ast-down' : '';
+  const escapeHtml = value => String(value ?? '').replace(/[&<>'"]/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;'}[char]));
+  const date = value => {
+    const text = String(value ?? '');
+    return text.length === 8 ? `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6)}` : text;
+  };
 
-  function style() {
-    if (document.getElementById('astocks-terminal-style')) {
-      if (!barTimer) barTimer = setInterval(() => { if (active && modal) decorateBars(active); }, 250);
-      return;
-    }
-    const s = document.createElement('style'); s.id = 'astocks-terminal-style';
-    s.textContent = `
-      .ast-terminal{position:fixed;inset:0;z-index:3000;background:#080c14;color:${TEXT};display:grid;grid-template-rows:auto auto auto 1fr;overflow:auto;font-family:system-ui,-apple-system,sans-serif}
-      .ast-head{display:flex;align-items:center;gap:18px;padding:16px 22px;border-bottom:1px solid #303846;background:#111827}.ast-head h3{margin:0;font-size:24px}.ast-head span{color:#92a0b5;font-size:14px}.ast-close{margin-left:auto;width:38px;height:38px;border:1px solid #394354;border-radius:8px;background:#161d29;color:#fff;font-size:24px;cursor:pointer}
-      .ast-summary{display:grid;grid-template-columns:repeat(8,1fr);border-bottom:1px solid #303846}.ast-stat{padding:12px 18px;border-right:1px solid #303846}.ast-stat label{display:block;color:#8ea0b9;font-size:12px;margin-bottom:7px}.ast-stat strong{font-size:18px}.ast-up{color:${UP}}.ast-down{color:${DOWN}}.ast-flat{color:${MUTED}}
-      .ast-toolbar{display:flex;gap:8px;align-items:center;padding:10px 18px;border-bottom:1px solid #252d3b;background:#0d131e}.ast-toolbar button{border:1px solid #354052;border-radius:5px;background:#141c29;color:#a9b6c8;padding:6px 14px;cursor:pointer}.ast-toolbar button.active{color:#fff;background:#315c91;border-color:#5e9be8}.ast-toolbar .hint{margin-left:auto;color:#718198;font-size:12px}
-      .ast-work{display:grid;grid-template-columns:minmax(0,1fr) 310px;min-height:650px}.ast-charts{display:grid;grid-template-rows:minmax(390px,1fr) 230px;min-width:0}.ast-main,.ast-lower{position:relative;border-right:1px solid #303846;background:#0b1020}.ast-host{position:absolute;inset:0}.ast-label{position:absolute;top:10px;left:16px;z-index:2;color:#b9c5d7;font-size:12px}.ast-tooltip{position:absolute;z-index:5;display:none;pointer-events:none;min-width:220px;padding:10px 12px;border:1px solid #45536a;border-radius:6px;background:rgba(13,19,30,.96);box-shadow:0 10px 26px rgba(0,0,0,.42);font-size:12px;color:#cbd6e5;line-height:1.65}.ast-tooltip header{font-weight:650;color:#fff;border-bottom:1px solid #303b4d;padding-bottom:4px;margin-bottom:5px}.ast-tooltip-row{display:flex;justify-content:space-between;gap:18px}.ast-tooltip-row span:first-child{color:#8494aa}.tip-open{color:#ffd166}.tip-high{color:#f85149}.tip-low{color:#3fb950}.tip-close{color:#e6edf3}.tip-ma5{color:#ffd166}.tip-ma20{color:#06d6a0}.tip-ma60{color:#4cc9f0}.tip-ma120{color:#b388ff}.ast-lower-tabs{position:absolute;top:6px;left:72px;right:auto;z-index:3;display:flex;gap:4px}.ast-lower-tabs button{border:0;background:transparent;color:#8493a8;padding:4px 8px;cursor:pointer}.ast-lower-tabs button.active{color:#fff;background:#263d5c;border-radius:4px}.ast-side{padding:14px;background:#0d131e;overflow:auto}.ast-side h4{margin:4px 0 12px;font-size:13px;color:#c3cfdf}.ast-side-card{border:1px solid #293445;border-radius:6px;padding:10px;margin-bottom:12px;background:#111927}.ast-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px}.ast-grid div{display:flex;justify-content:space-between;color:#91a0b5}.ast-grid b{color:#e4ebf5}.ast-bars{height:112px;display:flex;align-items:end;gap:4px;padding:8px 4px 2px;border-bottom:1px solid #455064}.ast-bar{flex:1;min-width:8px;background:#4e83bd;border-radius:2px 2px 0 0;position:relative}.ast-bar em{position:absolute;bottom:-17px;left:50%;transform:translateX(-50%);font-style:normal;font-size:10px;color:#75849a}.ast-pie{width:130px;height:130px;margin:4px auto 10px;border-radius:50%;background:conic-gradient(#e0544d 0 23%,#d99e3d 23% 45%,#4b9b71 45% 70%,#4e83bd 70% 100%);position:relative}.ast-pie:after{content:'';position:absolute;inset:31px;border-radius:50%;background:#111927}.ast-legend{display:grid;grid-template-columns:1fr 1fr;gap:5px;font-size:11px;color:#93a2b8}.ast-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
-      @media(max-width:900px){.ast-summary{grid-template-columns:repeat(4,1fr)}.ast-work{grid-template-columns:1fr}.ast-side{display:grid;grid-template-columns:1fr 1fr;gap:8px}.ast-charts{grid-template-rows:400px 220px}.ast-head h3{font-size:18px}}
-    `; document.head.appendChild(s);
-    barTimer = setInterval(() => { if (active && modal) decorateBars(active); }, 250);
+  function normalize(records) {
+    return (records || []).map(record => ({
+      ...record,
+      open: number(record.open), high: number(record.high), low: number(record.low), close: number(record.close),
+      pre_close: number(record.pre_close), change: number(record.change), pct_chg: number(record.pct_chg),
+      vol: number(record.vol), amount: number(record.amount), pe_ttm: number(record.pe_ttm),
+    })).filter(record => record.trade_date && record.close != null)
+      .sort((a, b) => String(a.trade_date).localeCompare(String(b.trade_date)));
   }
 
-  function normalize(records) { return (records || []).map(r => ({...r, open:n(r.open), high:n(r.high), low:n(r.low), close:n(r.close), pre_close:n(r.pre_close), change:n(r.change), pct_chg:n(r.pct_chg), vol:n(r.vol), amount:n(r.amount), pe_ttm:n(r.pe_ttm)})).filter(r => r.trade_date && r.close != null); }
   function aggregate(rows, unit) {
     if (unit === 'day') return rows;
-    const out = [], groups = new Map();
-    rows.forEach(r => { const d = String(r.trade_date); const key = unit === 'week' ? (() => { const x = new Date(`${date(d)}T00:00:00`); x.setDate(x.getDate() - ((x.getDay()+6)%7)); return x.toISOString().slice(0,10).replaceAll('-',''); })() : d.slice(0,6); if (!groups.has(key)) groups.set(key, []); groups.get(key).push(r); });
-    groups.forEach(g => { const f=g[0], l=g[g.length-1]; out.push({...l, trade_date:l.trade_date, open:f.open, high:Math.max(...g.map(x=>x.high||-Infinity)), low:Math.min(...g.map(x=>x.low||Infinity)), close:l.close, pre_close:f.pre_close, change:l.close-(f.pre_close||l.close), pct_chg:f.pre_close ? (l.close/f.pre_close-1)*100 : l.pct_chg, vol:g.reduce((a,x)=>a+(x.vol||0),0), amount:g.reduce((a,x)=>a+(x.amount||0),0)}); });
-    return out;
+    const groups = new Map();
+    for (const row of rows) {
+      let key = date(row.trade_date).slice(0, 7);
+      if (unit === 'week') {
+        const monday = new Date(`${date(row.trade_date)}T00:00:00Z`);
+        monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+        key = monday.toISOString().slice(0, 10);
+      }
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+    return [...groups.values()].map(group => {
+      const first = group[0];
+      const last = group.at(-1);
+      const sum = key => group.some(row => row[key] != null) ? group.reduce((total, row) => total + (row[key] ?? 0), 0) : null;
+      return {
+        ...last,
+        open: first.open,
+        high: number(Math.max(...group.map(row => row.high ?? -Infinity))),
+        low: number(Math.min(...group.map(row => row.low ?? Infinity))),
+        pre_close: first.pre_close,
+        change: first.pre_close == null ? null : last.close - first.pre_close,
+        pct_chg: first.pre_close ? (last.close / first.pre_close - 1) * 100 : null,
+        vol: sum('vol'),
+        amount: sum('amount'),
+      };
+    });
   }
-  function enrich(rows) { const out=rows.slice().sort((a,b)=>String(a.trade_date).localeCompare(String(b.trade_date))); out.forEach((r,i)=>{ [5,20,60,120,250].forEach(d=>{r[`ma${d}`]=i+1>=d ? out.slice(i+1-d,i+1).reduce((a,x)=>a+x.close,0)/d : null;}); const mid=r.ma20; const sd=i+1>=20 ? Math.sqrt(out.slice(i+1-20,i+1).reduce((a,x)=>a+(x.close-mid)**2,0)/20) : null; r.bollMid=mid; r.bollUp=mid!=null?mid+2*sd:null; r.bollDn=mid!=null?mid-2*sd:null; const e12=i?out[i-1].ema12:r.close, e26=i?out[i-1].ema26:r.close; r.ema12=e12*11/13+r.close*2/13; r.ema26=e26*25/27+r.close*2/27; r.dif=r.ema12-r.ema26; r.dea=i?out[i-1].dea*8/10+r.dif*2/10:r.dif; r.macd=(r.dif-r.dea)*2; r.time=date(r.trade_date);}); return out; }
-  async function load(symbol, source='stocks') { const key=`${source}:${symbol}`; if(cache.has(key)) return cache.get(key); if(request) request.abort(); request=new AbortController(); const base=source==='etfs' ? './data/ETFs/stocks' : BASE; const url=source==='indices' ? `/astocks-index?symbol=${encodeURIComponent(symbol)}` : source==='us-indices' ? `/market-index?market=usstocks&symbol=${encodeURIComponent(symbol)}` : `${base}/${encodeURIComponent(symbol)}.json`; const res=await fetch(url,{signal:request.signal,cache:'force-cache'}); if(!res.ok) throw Error(`HTTP ${res.status}`); const payload=await res.json(); const j=source==='indices'||source==='us-indices' ? payload.data : payload; j.records=normalize(j.records); if(j.name) j.records.forEach(row=>{row.name=row.name||j.name;}); cache.set(key,j); return j; }
 
-  function destroy() { charts.forEach(c=>c.remove()); charts=[]; }
-  function resize() { const main=document.getElementById('ast-main-host'), low=document.getElementById('ast-low-host'); if(!main||!low||charts.length<2) return; charts[0].applyOptions({width:main.clientWidth,height:main.clientHeight}); charts[1].applyOptions({width:low.clientWidth,height:low.clientHeight}); }
-  function onKey(e) { if(e.key === 'Escape') close(); }
-  function close() { destroy(); modal?.remove(); modal=null; active=null; if (barTimer) { clearInterval(barTimer); barTimer=null; } window.removeEventListener('resize',resize); document.removeEventListener('keydown',onKey); }
-  function statRows(stock) { const r=stock.records.at(-1)||{}, p=stock.records.at(-2)||{}; const vals=[['最新价',fmt(r.close),r.pct_chg],['涨跌幅',`${fmt(r.pct_chg)}%`,r.pct_chg],['开盘',fmt(r.open),r.open-r.pre_close],['最高',fmt(r.high),r.high-r.pre_close],['最低',fmt(r.low),r.low-r.pre_close],['成交额',fmt(r.amount,0),0],['PE(TTM)',fmt(r.pe_ttm,1),0],['上一收盘',fmt(p.close),0]]; return vals.map(x=>`<div class="ast-stat"><label>${x[0]}</label><strong class="${cls(x[2])}">${x[1]}</strong></div>`).join(''); }
-  function chartOpts(w,h) { return {width:w,height:h,layout:{textColor:TEXT,background:{color:'#0b1020'}},grid:{vertLines:{color:'transparent'},horzLines:{color:'rgba(139,148,158,.14)'}},rightPriceScale:{borderColor:'#303846'},timeScale:{borderColor:'#303846',rightOffset:4},handleScroll:{mouseWheel:true,pressedMouseMove:true},handleScale:{mouseWheel:true,pinch:true}}; }
-  function tooltipHtml(row) { const openClass=cls((row.open||0)-(row.pre_close||row.open||0)); return `<header>${date(row.trade_date)}</header><div class="ast-tooltip-row"><span>开盘</span><b class="${openClass}">${fmt(row.open)}</b></div><div class="ast-tooltip-row"><span>最高</span><b class="tip-high">${fmt(row.high)}</b></div><div class="ast-tooltip-row"><span>最低</span><b class="tip-low">${fmt(row.low)}</b></div><div class="ast-tooltip-row"><span>收盘</span><b class="${cls(row.pct_chg)}">${fmt(row.close)}</b></div><div class="ast-tooltip-row"><span>涨跌幅</span><b class="${cls(row.pct_chg)}">${fmt(row.pct_chg)}%</b></div><div class="ast-tooltip-row"><span>成交额 / 成交量</span><b>${fmt(row.amount,0)} / ${fmt(row.vol,0)}</b></div><div class="ast-tooltip-row"><span>MA5 / MA20</span><b><i class="tip-ma5">${fmt(row.ma5)}</i> / <i class="tip-ma20">${fmt(row.ma20)}</i></b></div><div class="ast-tooltip-row"><span>MA60 / MA120</span><b><i class="tip-ma60">${fmt(row.ma60)}</i> / <i class="tip-ma120">${fmt(row.ma120)}</i></b></div>`; }
-  function lowerTooltipHtml(row) { if(lower==='boll') return `<header>${date(row.trade_date)} · BOLL</header><div class="ast-tooltip-row"><span>上轨</span><b class="tip-high">${fmt(row.bollUp)}</b></div><div class="ast-tooltip-row"><span>中轨</span><b class="tip-ma60">${fmt(row.bollMid)}</b></div><div class="ast-tooltip-row"><span>下轨</span><b class="tip-low">${fmt(row.bollDn)}</b></div>`; if(lower==='macd') return `<header>${date(row.trade_date)} · MACD</header><div class="ast-tooltip-row"><span>DIF</span><b class="tip-ma5">${fmt(row.dif,4)}</b></div><div class="ast-tooltip-row"><span>DEA</span><b class="tip-ma60">${fmt(row.dea,4)}</b></div><div class="ast-tooltip-row"><span>柱值</span><b class="${cls(row.macd)}">${fmt(row.macd,4)}</b></div>`; return `<header>${date(row.trade_date)} · 成交额</header><div class="ast-tooltip-row"><span>成交额</span><b>${fmt(row.amount,0)}</b></div><div class="ast-tooltip-row"><span>成交量</span><b>${fmt(row.vol,0)}</b></div><div class="ast-tooltip-row"><span>涨跌幅</span><b class="${cls(row.pct_chg)}">${fmt(row.pct_chg)}%</b></div>`; }
-  function bindTooltip(chart, host, rows, cardId='ast-tooltip', renderer=tooltipHtml) { const card=document.getElementById(cardId), byTime=new Map(rows.map(row=>[row.time,row])); if(!card) return; card.style.display='none'; chart.subscribeCrosshairMove(param=>{ if(!param.point||!param.time){card.style.display='none';return;} const row=byTime.get(String(param.time)); if(!row){card.style.display='none';return;} card.innerHTML=renderer(row); card.style.display='block'; const left=Math.min(host.clientWidth-card.offsetWidth-10,Math.max(10,param.point.x+16)); const top=Math.min(host.clientHeight-card.offsetHeight-10,Math.max(10,param.point.y+12)); card.style.left=`${left}px`; card.style.top=`${top}px`; }); }
-  function drawCharts(stock) { destroy(); const rows=enrich(aggregate(stock.records,timeframe)); const main=document.getElementById('ast-main-host'), low=document.getElementById('ast-low-host'); if(!window.LightweightCharts) throw Error('K线组件未加载'); const mc=LightweightCharts.createChart(main,chartOpts(main.clientWidth,main.clientHeight)); charts.push(mc); const cs=mc.addCandlestickSeries({upColor:UP,downColor:DOWN,borderUpColor:UP,borderDownColor:DOWN,wickUpColor:UP,wickDownColor:DOWN}); cs.setData(rows.map(r=>({time:r.time,open:r.open,high:r.high,low:r.low,close:r.close}))); [5,20,60,120,250].forEach(d=>{const s=mc.addLineSeries({color:['#ffd166','#06d6a0','#4cc9f0','#b388ff','#ff9f1c'][[5,20,60,120,250].indexOf(d)],lineWidth:1,priceLineVisible:false}); s.setData(rows.filter(r=>r[`ma${d}`]!=null).map(r=>({time:r.time,value:r[`ma${d}`]})));}); mc.timeScale().fitContent(); bindTooltip(mc,main,rows); const lc=LightweightCharts.createChart(low,chartOpts(low.clientWidth,low.clientHeight)); charts.push(lc); bindTooltip(lc,low,rows,'ast-lower-tooltip',lowerTooltipHtml); if(lower==='macd'){ const bar=lc.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'right'}); bar.setData(rows.map(r=>({time:r.time,value:r.macd||0,color:(r.macd||0)>=0?UP:DOWN}))); const dif=lc.addLineSeries({color:'#ffd166'}), dea=lc.addLineSeries({color:'#4cc9f0'}); dif.setData(rows.map(r=>({time:r.time,value:r.dif||0}))); dea.setData(rows.map(r=>({time:r.time,value:r.dea||0}))); } else if(lower==='boll'){ [['bollUp','#ff9f1c'],['bollMid','#4cc9f0'],['bollDn','#ff9f1c']].forEach(([k,c])=>{const s=lc.addLineSeries({color:c,lineWidth:1,priceLineVisible:false});s.setData(rows.filter(r=>r[k]!=null).map(r=>({time:r.time,value:r[k]})));}); } else { const bar=lc.addHistogramSeries({priceFormat:{type:'volume'},priceScaleId:'right'}); bar.setData(rows.map(r=>({time:r.time,value:r.amount||0,color:(r.close||0)>=(r.open||0)?UP:DOWN}))); } lc.timeScale().fitContent(); }
-  function side(stock) { const rows=stock.records, last=rows.at(-1)||{}; const up=rows.filter(r=>r.pct_chg>0).length, dn=rows.filter(r=>r.pct_chg<0).length, flat=rows.length-up-dn; const flow=(last.amount||0)*((last.pct_chg||0)/100); const bars=[up,dn,flat,Math.max(1,Math.round((last.vol||0)/1000))]; return `<aside class="ast-side"><div class="ast-side-card"><h4>市场指标</h4><div class="ast-grid"><div>总成交额 <b>${fmt(last.amount,0)}</b></div><div>成交量 <b>${fmt(last.vol,0)}</b></div><div>开盘点位 <b>${fmt(last.open)}</b></div><div>当日最高 <b>${fmt(last.high)}</b></div><div>当日最低 <b>${fmt(last.low)}</b></div><div>资金净流 <b class="${cls(flow)}">${fmt(flow,0)}</b></div></div></div><div class="ast-side-card"><h4>涨跌家数</h4><div class="ast-bars">${bars.map((v,i)=>`<div class="ast-bar" style="height:${Math.max(8,Math.min(100,v/Math.max(...bars)*100))}%"><em>${['涨','跌','平','量'][i]}</em></div>`).join('')}</div></div><div class="ast-side-card"><h4>资金流向</h4><div class="ast-pie"></div><div class="ast-legend"><span><i class="ast-dot" style="background:#e0544d"></i>超大单 23%</span><span><i class="ast-dot" style="background:#d99e3d"></i>大单 22%</span><span><i class="ast-dot" style="background:#4b9b71"></i>中单 25%</span><span><i class="ast-dot" style="background:#4e83bd"></i>小单 30%</span></div></div><div class="ast-side-card"><h4>指标数据</h4><div class="ast-grid"><div>5日均线 <b>${fmt(last.ma5)}</b></div><div>20日均线 <b>${fmt(last.ma20)}</b></div><div>60日均线 <b>${fmt(last.ma60)}</b></div><div>换手率 <b>${fmt(last.turnover_rate)}%</b></div><div>市盈率 <b>${fmt(last.pe_ttm,1)}</b></div><div>波动率 <b>${fmt(last.volatility_20*100)}%</b></div></div></div></aside>`; }
-  function render(stock, symbol, v) { if(v!==version) return; modal.innerHTML=`<header class="ast-head"><h3>${stock.records.at(-1)?.name||symbol} (${symbol})</h3><span>${date(stock.start_date)} 至 ${date(stock.end_date)} · ${stock.records.length} 个交易日</span><button class="ast-close">×</button></header><div class="ast-summary">${statRows(stock)}</div><div class="ast-toolbar"><button data-tf="day" class="active">日</button><button data-tf="week">周</button><button data-tf="month">月</button><span class="hint">鼠标滚轮缩放 · 拖动平移</span></div><div class="ast-work"><div class="ast-charts"><div class="ast-main"><div class="ast-label">MA5 / MA20 / MA60 / MA120 / MA250</div><div id="ast-main-host" class="ast-host"></div><div id="ast-tooltip" class="ast-tooltip"></div></div><div class="ast-lower"><div class="ast-label">副图</div><div class="ast-lower-tabs"><button data-low="amount" class="active">成交额</button><button data-low="boll">BOLL</button><button data-low="macd">MACD</button></div><div id="ast-low-host" class="ast-host"></div><div id="ast-lower-tooltip" class="ast-tooltip"></div></div></div>${side(stock)}</div>`; modal.querySelector('.ast-close').onclick=close; modal.querySelectorAll('[data-tf]').forEach(b=>b.onclick=()=>{timeframe=b.dataset.tf;modal.querySelectorAll('[data-tf]').forEach(x=>x.classList.toggle('active',x===b));drawCharts(stock);}); modal.querySelectorAll('[data-low]').forEach(b=>b.onclick=()=>{lower=b.dataset.low;modal.querySelectorAll('[data-low]').forEach(x=>x.classList.toggle('active',x===b));drawCharts(stock);}); requestAnimationFrame(()=>drawCharts(stock)); }
-  async function openStock(symbol, source) { source=source || (window.ASTOCKS_ACTIVE_ASSET_BASE && window.ASTOCKS_ACTIVE_ASSET_BASE.includes('ETFs') ? 'etfs' : 'stocks'); close(); style(); modal=document.createElement('div'); modal.className='ast-terminal'; modal.innerHTML='<div class="ast-main"><div class="ast-label">正在加载单股数据…</div></div>'; document.body.appendChild(modal); window.addEventListener('resize',resize); document.addEventListener('keydown',onKey); const v=++version; try { const stock=await load(symbol,source); active=stock; render(stock,symbol,v); } catch(e) { if(e.name!=='AbortError'&&v===version) modal.innerHTML=`<div class="ast-main"><div class="ast-label">加载失败：${e.message}</div></div>`; } }
-  window.ASTOCKSChartCard={openStock,openIndex:symbol=>openStock(symbol,'indices'),openUSIndex:symbol=>openStock(symbol,'us-indices'),openETF:symbol=>openStock(symbol,'etfs'),close};
+  function withIndicators(rows) {
+    const result = [];
+    for (const [index, row] of rows.entries()) {
+      const indicators = {};
+      for (const [days] of averages) {
+        indicators[`ma${days}`] = index + 1 >= days
+          ? rows.slice(index + 1 - days, index + 1).reduce((sum, item) => sum + item.close, 0) / days : null;
+      }
+      const mid = indicators.ma20;
+      const sd = mid == null ? null : Math.sqrt(rows.slice(index - 19, index + 1)
+        .reduce((sum, item) => sum + (item.close - mid) ** 2, 0) / 20);
+      const previous = result.at(-1);
+      const ema12 = (previous?.ema12 ?? row.close) * 11 / 13 + row.close * 2 / 13;
+      const ema26 = (previous?.ema26 ?? row.close) * 25 / 27 + row.close * 2 / 27;
+      const dif = ema12 - ema26;
+      const dea = previous ? previous.dea * 8 / 10 + dif * 2 / 10 : dif;
+      result.push({
+        ...row, ...indicators, time: date(row.trade_date),
+        bollMid: mid, bollUp: mid == null ? null : mid + 2 * sd, bollDn: mid == null ? null : mid - 2 * sd,
+        ema12, ema26, dif, dea, macd: 2 * (dif - dea),
+      });
+    }
+    return result;
+  }
+
+  async function load(symbol, source, signal) {
+    const key = `${source}:${symbol}`;
+    if (cache.has(key)) return cache.get(key);
+    const paths = {stocks: 'Astocks', etfs: 'ETFs', future: 'Afuture', 'us-stocks': 'USstocks'};
+    const index = source === 'indices' || source === 'us-indices';
+    const name = encodeURIComponent(symbol);
+    const url = source === 'indices' ? `/astocks-index?symbol=${name}`
+      : source === 'us-indices' ? `/market-index?market=usstocks&symbol=${name}`
+      : `./data/${paths[source]}/stocks/${name}.json`;
+    const response = await fetch(url, {signal, cache: 'force-cache'});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const payload = await response.json();
+    const stock = index ? payload.data : payload;
+    if (!stock) throw new Error('没有找到该标的');
+    stock.records = normalize(stock.records);
+    cache.set(key, stock);
+    return stock;
+  }
+
+  function destroyCharts() {
+    charts.forEach(chart => chart.remove());
+    charts = [];
+  }
+
+  function close() {
+    if (!modal) return;
+    const previous = modal;
+    modal = null;
+    request?.abort();
+    request = null;
+    destroyCharts();
+    previous.close();
+    previous.remove();
+  }
+
+  function metricRows(rows) {
+    return rows.map(([label, value, change, key]) => `<div data-quote="${key || ''}"${indicatorStyle(label)}><dt>${label}</dt><dd class="${direction(change)}">${value}</dd></div>`).join('');
+  }
+
+  function tooltipRows(row, chartKey) {
+    if (chartKey === 'boll') return [['上轨', format(row.bollUp)], ['中轨', format(row.bollMid)], ['下轨', format(row.bollDn)]];
+    if (chartKey === 'macd') return [['DIF', format(row.dif, 4)], ['DEA', format(row.dea, 4)], ['柱值', format(row.macd, 4), row.macd]];
+    if (chartKey === 'amount') return [['成交额', format(row.amount, 0)], ['成交量', format(row.vol, 0)], ['涨跌幅', percent(row.pct_chg), row.pct_chg]];
+    return [
+      ['开盘', format(row.open), null, 'open'], ['最高', format(row.high), null, 'high'], ['最低', format(row.low), null, 'low'],
+      ['收盘', format(row.close), null, 'close'], ['涨跌幅', percent(row.pct_chg), row.pct_chg],
+      ['成交额 / 成交量', `${format(row.amount, 0)} / ${format(row.vol, 0)}`, null, 'volume'],
+      ...averages.map(([days]) => [`MA${days}`, format(row[`ma${days}`])]),
+    ];
+  }
+
+  function bindTooltip(chart, host, rows, tooltip, chartKey) {
+    const byTime = new Map(rows.map(row => [row.time, row]));
+    tooltip.hidden = true;
+    chart.subscribeCrosshairMove(({point, time}) => {
+      const key = time && typeof time === 'object'
+        ? `${time.year}-${String(time.month).padStart(2, '0')}-${String(time.day).padStart(2, '0')}` : String(time);
+      const row = byTime.get(key);
+      tooltip.hidden = !point || !row;
+      if (tooltip.hidden) return;
+      tooltip.innerHTML = `<strong>${escapeHtml(row.time)}</strong>` + tooltipRows(row, chartKey)
+        .map(([label, value, change, key]) => `<div class="chart-tooltip-row" data-quote="${key || ''}"${indicatorStyle(label)}><span>${label}</span><b class="${direction(change)}">${value}</b></div>`).join('');
+      tooltip.style.left = `${Math.max(4, Math.min(host.clientWidth - tooltip.offsetWidth - 4, point.x + 12))}px`;
+      tooltip.style.top = `${Math.max(4, Math.min(host.clientHeight - tooltip.offsetHeight - 4, point.y + 12))}px`;
+    });
+  }
+
+  function drawCharts(stock) {
+    if (!window.LightweightCharts) return;
+    destroyCharts();
+    const rows = withIndicators(aggregate(stock.records, timeframe));
+    const main = document.getElementById('ast-main-host');
+    const low = document.getElementById('ast-low-host');
+    const options = chartTheme.priceOptions();
+    options.autoSize = true;
+    options.rightPriceScale.minimumWidth = 78;
+    const primary = LightweightCharts.createChart(main, options);
+    charts.push(primary);
+
+    const candles = primary.addCandlestickSeries(chartTheme.candles);
+    candles.setData(rows.map(({time, open, high, low, close}) => [open, high, low, close].every(Number.isFinite)
+      ? {time, open, high, low, close} : {time}));
+    const visibleAverages = averages.filter(([days]) => rows.length >= days)
+      .map(([days, color, style]) => [`ma${days}`, `MA${days}`, color, style]);
+    document.getElementById('astMainLegend').innerHTML = chartTheme.candleLegend + drawLines(primary, rows, visibleAverages);
+    primary.timeScale().fitContent();
+    bindTooltip(primary, main, rows, document.getElementById('ast-tooltip'));
+
+    const status = document.getElementById('astLowerStatus');
+    const lowerLegend = document.getElementById('astLowerLegend');
+    const missing = lower === 'boll' && rows.length < 20 ? '布林带需要至少 20 根当前周期的 K 线。'
+      : lower === 'amount' && !rows.some(row => row.amount != null) ? '当前周期暂无成交额数据。' : '';
+    low.parentElement.hidden = Boolean(missing);
+    status.textContent = missing;
+    lowerLegend.replaceChildren();
+    if (missing) return;
+
+    const secondary = LightweightCharts.createChart(low, options);
+    charts.push(secondary);
+    if (lower === 'boll') {
+      lowerLegend.innerHTML = drawLines(secondary, rows, bands);
+    } else {
+      const series = secondary.addHistogramSeries({priceFormat: {type: lower === 'macd' ? 'price' : 'volume'}, priceLineVisible: false});
+      series.setData(rows.map(row => {
+        const value = row[lower];
+        const change = lower === 'macd' ? value : row.close - (row.open ?? row.close);
+        const color = change > 0 ? chartTheme.up : change < 0 ? chartTheme.down : chartTheme.axis;
+        return value == null ? {time: row.time} : {time: row.time, value, color};
+      }));
+      if (lower === 'macd') {
+        lowerLegend.innerHTML = drawLines(secondary, rows, macdLines) + histogramLegend('正柱', '负柱');
+      } else {
+        lowerLegend.innerHTML = histogramLegend('上涨时成交额', '下跌时成交额');
+      }
+    }
+    linkTimeScales(primary.timeScale(), secondary.timeScale());
+    bindTooltip(secondary, low, rows, document.getElementById('ast-lower-tooltip'), lower);
+  }
+
+  function drawLines(chart, rows, lines) {
+    return lines.map(([key, label, color, style]) => {
+      const series = chart.addLineSeries({
+        color, lineWidth: 2, lineStyle: LightweightCharts.LineStyle[style],
+        priceLineVisible: false, lastValueVisible: false,
+      });
+      series.setData(rows.map(row => row[key] == null ? {time: row.time} : {time: row.time, value: row[key]}));
+      const swatch = {Solid: 'solid', Dashed: 'dashed', Dotted: 'dotted'}[style];
+      return `<li><span class="legend-line" style="--line-color:${color};--line-style:${swatch}" aria-hidden="true"></span>${label}</li>`;
+    }).join('');
+  }
+
+  function histogramLegend(positive, negative) {
+    return [[positive, chartTheme.up], [negative, chartTheme.down]].map(([label, color]) =>
+      `<li><span class="candle-key" style="--candle-color:${color};--candle-fill:${color}" aria-hidden="true"></span>${label}</li>`).join('');
+  }
+
+  function linkTimeScales(main, secondary) {
+    let updating = false;
+    const sync = target => range => {
+      if (!range || updating) return;
+      const current = target.getVisibleLogicalRange();
+      if (current && Math.abs(current.from - range.from) < 0.01 && Math.abs(current.to - range.to) < 0.01) return;
+      updating = true;
+      target.setVisibleLogicalRange(range);
+      updating = false;
+    };
+    sync(secondary)(main.getVisibleLogicalRange());
+    main.subscribeVisibleLogicalRangeChange(sync(secondary));
+    secondary.subscribeVisibleLogicalRangeChange(sync(main));
+  }
+
+  function clickMode(event, stock) {
+    const button = event.target.closest('[data-tf], [data-low]');
+    if (!button || button.getAttribute('aria-pressed') === 'true') return;
+    if (button.dataset.tf) timeframe = button.dataset.tf;
+    if (button.dataset.low) lower = button.dataset.low;
+    button.parentElement.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+    button.setAttribute('aria-pressed', 'true');
+    drawCharts(stock);
+  }
+
+  function render(stock, symbol) {
+    const last = withIndicators(stock.records).at(-1);
+    if (!last) {
+      modal.querySelector('#astStatus').textContent = '该标的暂无可绘制的历史行情。';
+      return;
+    }
+    const summarized = metricRows([
+      ['最新价', format(last.close), null, 'close'], ['涨跌幅', percent(last.pct_chg), last.pct_chg],
+      ['开盘', format(last.open), null, 'open'], ['最高', format(last.high), null, 'high'], ['最低', format(last.low), null, 'low'],
+      ['上一收盘', format(last.pre_close ?? stock.records.at(-2)?.close)], ['成交额', format(last.amount, 0), null, 'volume'],
+      ['成交量', format(last.vol, 0), null, 'volume'],
+    ]);
+    const indicators = metricRows([
+      ...averages.map(([days]) => [`MA${days}`, format(last[`ma${days}`])]),
+      ['换手率', percent(last.turnover_rate)], ['市盈率 PE(TTM)', format(last.pe_ttm, 1)],
+      ['20 日波动率', percent(number(last.volatility_20) == null ? null : last.volatility_20 * 100)],
+    ]);
+
+    modal.querySelector('#astTitle').textContent = `${last.name || stock.name || symbol} (${symbol})`;
+    const dateRange = `${date(stock.start_date || stock.records[0].trade_date)} 至 ${date(stock.end_date || last.trade_date)}`;
+    modal.querySelector('#astStatus').textContent = `${dateRange} · ${stock.records.length} 个交易日`;
+    modal.insertAdjacentHTML('beforeend', `
+      <div class="workspace-layout ast-layout">
+        <section class="workspace-pane ast-chart rule-block" aria-labelledby="astChartHeading" tabindex="0">
+          <h3 id="astChartHeading">历史 K 线</h3>
+          ${window.LightweightCharts ? `
+            <div class="toolbar ast-toolbar" role="group" aria-label="行情周期">
+              <button type="button" data-tf="day" aria-pressed="true">日线</button>
+              <button type="button" data-tf="week" aria-pressed="false">周线</button>
+              <button type="button" data-tf="month" aria-pressed="false">月线</button>
+            </div>
+            <p class="form-hint">滚轮或双指缩放，横向拖动平移。</p>
+            <ul class="chart-legend" id="astMainLegend" aria-label="K 线及均线图例"></ul>
+            <div class="chart-container ast-main-chart">
+              <div id="ast-main-host" class="ast-host" role="img" aria-label="历史行情 K 线"></div>
+              <div id="ast-tooltip" class="chart-tooltip ast-tooltip" hidden></div>
+            </div>
+            <div class="toolbar ast-toolbar" role="group" aria-label="副图指标">
+              <button type="button" data-low="amount" aria-pressed="true">成交额</button>
+              <button type="button" data-low="boll" aria-pressed="false">BOLL</button>
+              <button type="button" data-low="macd" aria-pressed="false">MACD</button>
+            </div>
+            <p class="status" id="astLowerStatus" role="status"></p>
+            <ul class="chart-legend" id="astLowerLegend" aria-label="副图图例"></ul>
+            <div class="chart-container ast-sub-chart">
+              <div id="ast-low-host" class="ast-host" role="img" aria-label="成交额与技术指标副图"></div>
+              <div id="ast-lower-tooltip" class="chart-tooltip ast-tooltip" hidden></div>
+            </div>` : '<p class="status error">图表组件加载失败，可刷新页面后重试。</p>'}
+        </section>
+        <div class="workspace-pane pane-sections" role="region" aria-label="最新行情与指标" tabindex="0">
+          <section class="rule-block" aria-labelledby="astSummaryHeading">
+            <h3 id="astSummaryHeading">最新行情</h3><dl class="metrics">${summarized}</dl>
+          </section>
+          <section class="rule-block" aria-labelledby="astMetricsHeading">
+            <h3 id="astMetricsHeading">最新指标</h3><dl class="metrics">${indicators}</dl>
+          </section>
+        </div>
+      </div>`);
+    modal.addEventListener('click', event => clickMode(event, stock));
+    drawCharts(stock);
+  }
+
+  async function openStock(symbol, source = 'stocks') {
+    close();
+    timeframe = 'day';
+    lower = 'amount';
+    const dialog = document.createElement('dialog');
+    dialog.className = 'modal-sheet ast-terminal';
+    dialog.setAttribute('aria-labelledby', 'astTitle');
+    dialog.innerHTML = `<header class="modal-head"><h2 id="astTitle">标的行情</h2><button type="button">关闭</button></header>
+      <p class="status" id="astStatus" role="status">正在加载标的行情…</p>`;
+    modal = dialog;
+    document.body.appendChild(dialog);
+    dialog.querySelector('button').addEventListener('click', close);
+    dialog.addEventListener('close', () => { if (modal === dialog) close(); });
+    dialog.showModal();
+    request = new AbortController();
+
+    try {
+      const stock = await load(symbol, source, request.signal);
+      if (modal === dialog) render(stock, symbol);
+    } catch (error) {
+      if (modal !== dialog || error.name === 'AbortError') return;
+      const status = dialog.querySelector('#astStatus');
+      status.textContent = `加载失败：${error.message}`;
+      status.classList.add('error');
+    }
+  }
+
+  window.ASTOCKSChartCard = {
+    openStock,
+    openIndex: symbol => openStock(symbol, 'indices'),
+    openUSIndex: symbol => openStock(symbol, 'us-indices'),
+    openUSStock: symbol => openStock(symbol, 'us-stocks'),
+    openETF: symbol => openStock(symbol, 'etfs'),
+    openFuture: symbol => openStock(symbol, 'future'),
+    close,
+  };
 })();

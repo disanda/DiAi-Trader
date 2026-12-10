@@ -34,22 +34,32 @@ for stream in (sys.stdout, sys.stderr):
 # ── 路径常量 ────────────────────────────────────────────────
 DOCS_DIR    = Path(__file__).resolve().parent          # .../DiAi--FinancialDataAgent/docs
 PROJECT_DIR = DOCS_DIR.parent                          # .../DiAi--FinancialDataAgent
+if str(PROJECT_DIR) not in sys.path:
+    sys.path.insert(0, str(PROJECT_DIR))
+
+from configs import (CONFIG_DIR, JOURNAL_PROMPT as JOURNAL_PROMPT_FILE, PREDICTION,
+                     PREDICTION_PROMPT as PREDICTION_STYLE_PROMPT_FILE,
+                     STRATEGY_PROMPT as STRATEGY_PROMPT_FILE, TRADING, WATCHLISTS as WATCHLIST_DIR,
+                     config_path, load_settings, save_settings)
+from predict_v2.feature_layer.validation import MARKET_TZ, date_key
+from predict_v2.main import normalize_config as normalize_prediction_config
+from predict_v2.tool_layer.market_data_tool import MarketDataTool
+from predict_v2.tool_layer.news_api_pool import read_env
+from predict_v2.tool_layer.result_store import DEFAULT_DATA_PATHS, item_asset_type, read_result, with_actual
+
 ASTOCKS_SYMBOLS_DIR  = PROJECT_DIR / 'data' / 'Astocks' / 'symbols'
 ASTOCKS_STOCKS_DIR   = PROJECT_DIR / 'data' / 'Astocks' / 'stocks'
 ASTOCKS_INDICES_DIR  = PROJECT_DIR / 'data' / 'Astocks' / 'indices'
 ASTOCKS_FACTORS_DIR  = PROJECT_DIR / 'data' / 'Astocks' / 'factors'
 ETFS_DATA_DIR        = PROJECT_DIR / 'data' / 'ETFs'
 USSTOCKS_DATA_DIR    = PROJECT_DIR / 'data' / 'USstocks'
+AFUTURE_DATA_DIR     = PROJECT_DIR / 'data' / 'Afuture'
 PREDICT_OUTPUT_DIR   = PROJECT_DIR / 'data' / 'predict'
 MARKET_FACTORS_CACHE = None
 SYMBOL_GROUPS_CACHE = None
 SYMBOL_NAMES_CACHE = None
 MARKET_SNAPSHOT_CACHE = {}
 QUICK_DOWNLOAD_LOCK  = threading.Lock()
-# 自定义提示词单文件路径
-STRATEGY_PROMPT_FILE = PROJECT_DIR / 'agent' / 'custom_prompt' / 'trading_strategy_prompt.json'
-JOURNAL_PROMPT_FILE  = PROJECT_DIR / 'agent' / 'custom_prompt' / 'daily_journal_prompt.json'
-PREDICTION_STYLE_PROMPT_FILE = PROJECT_DIR / 'predict_v2' / 'prompt.json'
 
 print(f"📍 Docs dir   : {DOCS_DIR}")
 print(f"📍 Project dir: {PROJECT_DIR}")
@@ -67,10 +77,18 @@ MARKETS = {
         'label': '美股', 'root': USSTOCKS_DATA_DIR,
         'asset_type': 'USstocks', 'data_base': 'data/USstocks',
     },
+    'afuture': {
+        'label': '期货', 'root': AFUTURE_DATA_DIR,
+        'asset_type': 'Afuture', 'data_base': 'data/Afuture',
+    },
 }
 
 
 class SaveHandler(SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        if urlparse(path).path == '/config.yaml':
+            return str(CONFIG_DIR / 'display' / 'config.yaml')
+        return super().translate_path(path)
 
     # ────────────────────────────────────────────────────────
     # CORS 公共头
@@ -100,6 +118,13 @@ class SaveHandler(SimpleHTTPRequestHandler):
         self._cors()
         self.end_headers()
 
+    def do_DELETE(self):
+        path = urlparse(self.path).path
+        if path == '/watchlist':
+            self._handle_delete_watchlist()
+        else:
+            self.send_error_response(404, f'Unknown endpoint: {path}')
+
     # ────────────────────────────────────────────────────────
     # GET
     # ────────────────────────────────────────────────────────
@@ -111,11 +136,14 @@ class SaveHandler(SimpleHTTPRequestHandler):
         if path == '/health':
             self._json_response(200, {'status': 'ok'})
 
+        elif path == '/simulation-accounts':
+            self._handle_simulation_accounts()
+
         elif path == '/load-prompts':
             self._handle_load_prompts(params)
 
         elif path == '/load-config':
-            # ?path=configs/astock_config_day.json
+            # ?path=configs/trading/config.json
             rel = params.get('path', [None])[0]
             if not rel:
                 self.send_error_response(400, 'Missing ?path= parameter')
@@ -127,6 +155,9 @@ class SaveHandler(SimpleHTTPRequestHandler):
 
         elif path in ('/symbol-groups', '/astocks-symbol-groups'):
             self._handle_astocks_symbol_groups()
+
+        elif path == '/watchlists':
+            self._handle_watchlists()
 
         elif path == '/symbol-names':
             self._handle_symbol_names()
@@ -299,6 +330,85 @@ class SaveHandler(SimpleHTTPRequestHandler):
                     name = block.get('symbolname') or name
                 values.extend(block.get('symbols') or block.get('ts_codes') or [])
         return str(name), sorted({str(value).strip().upper() for value in values if str(value).strip()})
+
+    def _infer_asset_type(self, symbol):
+        """Best-effort asset type for a mixed watchlist symbol."""
+        code = str(symbol or '').strip().upper()
+        if not code:
+            return 'unknown'
+        for market, config in MARKETS.items():
+            if (config['root'] / 'stocks' / f'{code}.json').is_file():
+                return {'astocks': 'stock', 'etfs': 'etf', 'usstocks': 'stock', 'afuture': 'future'}.get(market, market)
+            if (config['root'] / 'indices' / f'{code}.json').is_file():
+                return 'index'
+        return 'unknown'
+
+    def _read_watchlist(self, path):
+        with path.open('r', encoding='utf-8') as f:
+            payload = json.load(f)
+        name = payload.get('symbolname') or path.stem
+        symbols = sorted({str(v).strip().upper() for v in (payload.get('symbols') or []) if str(v).strip()})
+        asset_types = payload.get('asset_types') or {}
+        for symbol in symbols:
+            if symbol not in asset_types:
+                asset_types[symbol] = self._infer_asset_type(symbol)
+        return name, symbols, asset_types
+
+    def _handle_watchlists(self):
+        WATCHLIST_DIR.mkdir(parents=True, exist_ok=True)
+        items = []
+        for path in sorted(WATCHLIST_DIR.glob('*.json')):
+            try:
+                name, symbols, asset_types = self._read_watchlist(path)
+                stat = path.stat()
+                items.append({
+                    'id': path.stem, 'key': path.stem, 'name': name, 'symbols': symbols,
+                    'asset_types': asset_types, 'market': 'watchlist', 'market_label': '自选标的',
+                    'created_at': datetime.fromtimestamp(stat.st_ctime).isoformat(timespec='seconds'),
+                    'updated_at': datetime.fromtimestamp(stat.st_mtime).isoformat(timespec='seconds'),
+                })
+            except (OSError, ValueError, json.JSONDecodeError):
+                continue
+        self._json_response(200, {'success': True, 'watchlists': items})
+
+    def _handle_save_watchlist(self):
+        try:
+            payload = json.loads(self._read_body())
+            group_id = str(payload.get('id') or payload.get('key') or '').strip()
+            name = str(payload.get('name', '')).strip()
+            symbols = payload.get('symbols') or []
+            if not group_id or not name or not isinstance(symbols, list) or not all(isinstance(v, str) for v in symbols):
+                self.send_error_response(400, 'id, name and symbols[] are required')
+                return
+            if any(ch not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.' for ch in group_id):
+                self.send_error_response(400, 'Invalid watchlist id')
+                return
+            clean = sorted({v.strip().upper() for v in symbols if v.strip()})
+            if not clean:
+                self.send_error_response(400, 'symbols cannot be empty')
+                return
+            asset_types = {code: self._infer_asset_type(code) for code in clean}
+            WATCHLIST_DIR.mkdir(parents=True, exist_ok=True)
+            with (WATCHLIST_DIR / f'{group_id}.json').open('w', encoding='utf-8') as f:
+                json.dump({'symbolname': name, 'symbols': clean, 'asset_types': asset_types}, f, ensure_ascii=False, indent=2)
+            self._json_response(200, {'success': True, 'id': group_id, 'name': name, 'symbols': clean, 'asset_types': asset_types})
+        except json.JSONDecodeError:
+            self.send_error_response(400, 'Invalid JSON')
+        except Exception as exc:
+            self.send_error_response(500, str(exc))
+
+    def _handle_delete_watchlist(self):
+        params = parse_qs(urlparse(self.path).query)
+        group_id = str(params.get('id', [''])[0]).strip()
+        if not group_id or any(ch not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-.' for ch in group_id):
+            self.send_error_response(400, 'Invalid watchlist id')
+            return
+        target = WATCHLIST_DIR / f'{group_id}.json'
+        if not target.exists():
+            self.send_error_response(404, 'Watchlist not found')
+            return
+        target.unlink()
+        self._json_response(200, {'success': True, 'id': group_id})
 
     def _handle_astocks_snapshot(self, params):
         # Preserve the old as-of behavior and legacy etf:<group> spelling.
@@ -574,84 +684,91 @@ class SaveHandler(SimpleHTTPRequestHandler):
         requested_agent = params.get('agent', [''])[0]
         requested_date = params.get('date', [''])[0]
         items = []
-        indices = self._load_prediction_indices()
-        if not PREDICT_OUTPUT_DIR.exists():
-            self._json_response(200, {'success': True, 'data': items})
-            return
-        for agent_dir in sorted(PREDICT_OUTPUT_DIR.iterdir()):
+        config_path = PREDICTION
+        try:
+            config = json.loads(config_path.read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError):
+            config = {}
+        if not isinstance(config, dict):
+            config = {}
+        output_dir = config.get('output_dir')
+        output = PROJECT_DIR / output_dir if isinstance(output_dir, str) and output_dir else PREDICT_OUTPUT_DIR
+        paths = config.get('data_paths')
+        market = MarketDataTool(PROJECT_DIR, {**DEFAULT_DATA_PATHS, **paths} if isinstance(paths, dict) else DEFAULT_DATA_PATHS)
+        directories = sorted(output.iterdir()) if output.is_dir() else []
+        for agent_dir in directories:
             if not agent_dir.is_dir() or (requested_agent and agent_dir.name != requested_agent):
                 continue
             for path in sorted(agent_dir.glob('*.json'), reverse=True):
                 if requested_date and path.stem != requested_date:
                     continue
                 try:
-                    with path.open('r', encoding='utf-8') as handle:
-                        payload = json.load(handle)
-                    predictions = [self._verify_prediction(item, payload.get('prediction_date', path.stem), indices)
-                                   for item in (payload.get('predictions') or [])]
+                    payload = read_result(path)
+                    day = date_key(payload.get('prediction_date') or path.stem)
+                    predictions = [self._verify_prediction(item, day, payload, market)
+                                   for item in payload['predictions']]
                     items.append({
                         'agent_id': agent_dir.name,
                         'agent_name': payload.get('agent_name', agent_dir.name),
-                        'prediction_date': payload.get('prediction_date', path.stem),
+                        'prediction_date': day,
+                        'asset_type': payload.get('asset_type'),
                         'generated_at': payload.get('generated_at'),
                         'lookback_days': payload.get('lookback_days'),
                         'predictions': predictions,
                     })
-                except (OSError, ValueError, json.JSONDecodeError):
+                except (OSError, ValueError):
                     continue
-        leaderboard = self._build_prediction_leaderboard(items)
-        self._json_response(200, {'success': True, 'data': items, 'leaderboard': leaderboard})
-
-    def _load_prediction_indices(self):
-        result = {}
-        for path in ASTOCKS_INDICES_DIR.glob('*.json'):
-            try:
-                with path.open('r', encoding='utf-8') as handle:
-                    payload = json.load(handle)
-                result[str(payload.get('ts_code', path.stem))] = payload
-            except (OSError, ValueError, json.JSONDecodeError):
-                continue
-        return result
+        self._json_response(200, {
+            'success': True, 'data': items, 'leaderboard': self._build_prediction_leaderboard(items),
+            'periods': self._prediction_ranking_periods(items, market),
+        })
 
     @staticmethod
-    def _classify_pct(value):
-        if value <= -1: return 'strong_down'
-        if value < 0: return 'down'
-        if value < 1: return 'up'
-        return 'strong_up'
-
-    def _verify_prediction(self, item, prediction_date, indices):
+    def _verify_prediction(item, prediction_date, batch, market):
         """Attach actual target-day data without changing the saved prediction file."""
         if not item.get('prediction') or item.get('error'):
             return item
         actual = item.get('actual')
         if actual is None:
-            index = indices.get(str(item.get('ts_code')))
-            for row in (index or {}).get('records', []):
-                if str(row.get('trade_date', '')) == str(prediction_date):
-                    try:
-                        pct = float(row.get('pct_chg'))
-                    except (TypeError, ValueError):
-                        break
-                    actual = {
-                        'trade_date': str(prediction_date), 'pct_chg': pct,
-                        'direction': 'up' if pct >= 0 else 'down',
-                        'candle_class': self._classify_pct(pct),
-                        'open': row.get('open'), 'high': row.get('high'),
-                        'low': row.get('low'), 'close': row.get('close'),
-                    }
-                    break
-        verification = None
-        if actual:
-            prediction = item['prediction']
-            verification = {
-                'direction_correct': prediction.get('direction') == actual.get('direction'),
-                'candle_correct': prediction.get('candle_class') == actual.get('candle_class'),
-            }
-        return {**item, 'actual': actual, 'verification': verification}
+            try:
+                actual = market.actual(item_asset_type(item, batch), str(item.get('ts_code')), prediction_date)
+            except (OSError, TypeError, ValueError):
+                pass
+        return with_actual(item, actual)
+
+    def _prediction_ranking_periods(self, items, market):
+        symbols = set()
+        verified_dates = set()
+        for batch in items:
+            for item in batch['predictions']:
+                if not item.get('prediction') or item.get('error'):
+                    continue
+                symbol = item.get('ts_code')
+                asset_type = item_asset_type(item, batch)
+                if isinstance(symbol, str) and isinstance(asset_type, str):
+                    symbols.add((asset_type, symbol))
+                if item.get('verification'):
+                    verified_dates.add(batch['prediction_date'])
+        dates = set(verified_dates)
+        for asset_type, symbol in symbols:
+            try:
+                dates.update(market.trading_dates(asset_type, symbol))
+            except (OSError, TypeError, ValueError):
+                continue
+
+        now = datetime.now(MARKET_TZ)
+        today = now.strftime('%Y%m%d')
+        last_verified = max((day for day in verified_dates if day < today or (day == today and now.hour >= 15)),
+                            default='')
+        session_dates = sorted((day for day in dates if day <= last_verified), reverse=True)
+        periods = {}
+        for name, count in (('today', 1), ('5d', 5), ('15d', 15)):
+            days = session_dates[:count]
+            periods[name] = {'dates': days, 'leaderboard': self._build_prediction_leaderboard(items, set(days))}
+        return periods
 
     @staticmethod
-    def _build_prediction_leaderboard(items):
+    def _build_prediction_leaderboard(items, dates=None):
         grouped = {}
         for run in items:
             key = run.get('agent_id') or run.get('agent_name')
@@ -660,11 +777,13 @@ class SaveHandler(SimpleHTTPRequestHandler):
                 'prediction_dates': [], 'total_predictions': 0, 'verified_predictions': 0,
                 'pending_predictions': 0, 'direction_correct': 0, 'candle_correct': 0,
             })
-            entry['run_count'] += 1
             date = run.get('prediction_date')
+            if dates is not None and date not in dates:
+                continue
+            entry['run_count'] += 1
             if date and date not in entry['prediction_dates']:
                 entry['prediction_dates'].append(date)
-            rows = [item for item in run.get('predictions', []) if item.get('prediction')]
+            rows = [item for item in run.get('predictions', []) if item.get('prediction') and not item.get('error')]
             verified = [item for item in rows if item.get('verification') is not None]
             entry['total_predictions'] += len(rows)
             entry['verified_predictions'] += len(verified)
@@ -725,9 +844,9 @@ class SaveHandler(SimpleHTTPRequestHandler):
     def _handle_load_config(self, rel_path):
         """
         rel_path 是相对于 PROJECT_DIR 的路径，
-        例如 'configs/astock_config_day.json'
+        例如 'configs/trading/config.json'
         """
-        target = (PROJECT_DIR / rel_path).resolve()
+        target = config_path(PROJECT_DIR / rel_path)
 
         # 简单安全检查：不允许跑出项目目录
         try:
@@ -742,11 +861,10 @@ class SaveHandler(SimpleHTTPRequestHandler):
             return
 
         try:
-            with open(target, 'r', encoding='utf-8') as f:
-                data = json.load(f)
+            data = load_settings(target)
             known_configs = {
-                (PROJECT_DIR / 'configs' / 'astock_config_day.json').resolve(): 'trading',
-                (PROJECT_DIR / 'predict_v2' / 'config.json').resolve(): 'prediction',
+                (TRADING).resolve(): 'trading',
+                (PREDICTION).resolve(): 'prediction',
             }
             section = known_configs.get(target)
             if section and isinstance(data, dict):
@@ -760,7 +878,7 @@ class SaveHandler(SimpleHTTPRequestHandler):
                     model['api_key_env'] = env_key
                     model['has_api_key'] = bool(os.getenv(env_key))
                 if changed:
-                    target.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+                    save_settings(target, data)
             self._json_response(200, {'success': True, 'data': data})
             print(f'✓ load-config: {target}')
         except json.JSONDecodeError as e:
@@ -827,6 +945,9 @@ class SaveHandler(SimpleHTTPRequestHandler):
         elif path in ('/symbol-group', '/save-astocks-symbol-group'):
             self._handle_save_symbol_group()
 
+        elif path == '/watchlist':
+            self._handle_save_watchlist()
+
         elif path == '/run-agent':
             self._handle_run_agent()
 
@@ -839,7 +960,7 @@ class SaveHandler(SimpleHTTPRequestHandler):
     # ── /save-config ────────────────────────────────────────
     def _handle_save_config(self):
         """
-        Body: { "path": "configs/astock_config_day.json", "data": {...} }
+        Body: { "path": "configs/trading/config.json", "data": {...} }
         path 相对于 PROJECT_DIR
         """
         try:
@@ -851,15 +972,14 @@ class SaveHandler(SimpleHTTPRequestHandler):
             if not rel or data is None:
                 self.send_error_response(400, 'Missing "path" or "data"'); return
 
-            target = (PROJECT_DIR / rel).resolve()
+            target = config_path(PROJECT_DIR / rel)
             try:
                 target.relative_to(PROJECT_DIR)
             except ValueError:
                 self.send_error_response(403, 'Path traversal not allowed'); return
 
             target.parent.mkdir(parents=True, exist_ok=True)
-            with open(target, 'w', encoding='utf-8') as f:
-                json.dump(data, f, indent=2, ensure_ascii=False)
+            save_settings(target, data)
 
             self._json_response(200, {'success': True, 'message': f'✓ Saved {rel}'})
             print(f'✓ /save-config: {target}')
@@ -868,18 +988,87 @@ class SaveHandler(SimpleHTTPRequestHandler):
         except Exception as e:
             self.send_error_response(500, str(e))
 
+    def _handle_simulation_accounts(self):
+        data_root = (PROJECT_DIR / 'data').resolve()
+        roots = {}
+        for family in data_root.glob('agent_data_astock*'):
+            if not family.is_dir():
+                continue
+            for group in family.iterdir():
+                if group.is_dir():
+                    roots[group] = group.name
+        config_path = TRADING
+        try:
+            config = json.loads(config_path.read_text(encoding='utf-8-sig'))
+            options = config.get('log_config', {})
+            configured = options.get('model_data_path')
+            if configured:
+                group = (PROJECT_DIR / configured).resolve()
+                if group != data_root and group.is_relative_to(data_root):
+                    roots[group] = group.name
+        except (OSError, ValueError, TypeError):
+            pass
+
+        groups = []
+        for group, title in roots.items():
+            if not group.resolve().is_relative_to(data_root):
+                continue
+            accounts = []
+            modified = 0
+            names_file = group / 'account_names.json'
+            try:
+                names = json.loads(names_file.read_text(encoding='utf-8')) if names_file.is_file() else {}
+            except (ValueError, OSError):
+                names = {}
+            for ledger in sorted(group.glob('**/position/position.jsonl')):
+                if not ledger.resolve().is_relative_to(data_root) or not ledger.is_file():
+                    continue
+                try:
+                    with ledger.open(encoding='utf-8-sig') as stream:
+                        first = json.loads(next(line for line in stream if line.strip()))
+                    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', first.get('date') or ''):
+                        continue
+                except (AttributeError, OSError, StopIteration, TypeError, ValueError):
+                    continue
+                folder = ledger.parent.parent
+                if folder == group:
+                    continue
+                relative = folder.relative_to(data_root).as_posix()
+                account_id = folder.relative_to(group).as_posix()
+                label = names.get(account_id) if isinstance(names, dict) else None
+                accounts.append({'folder': relative, 'display_name': label if isinstance(label, str) and label else account_id})
+                modified = max(modified, ledger.stat().st_mtime_ns)
+            if accounts:
+                key = group.relative_to(data_root).as_posix()
+                prices = group / 'market_prices.json'
+                groups.append((modified, {
+                    'id': 'local:' + key, 'name': '本地模拟 · ' + title,
+                    'local_simulation': True, 'data_dir': '', 'agents': accounts,
+                    'price_data_file': prices.relative_to(data_root).as_posix() if prices.is_file() else None,
+                }))
+        self._json_response(200, {'groups': [group for _, group in sorted(groups, key=lambda entry: entry[0], reverse=True)]})
+
     def _system_prompt_text(self, prompt_type):
         if prompt_type == 'system_prediction':
-            path = PROJECT_DIR / 'predict_v2' / 'predict_layer' / 'prompts.py'
-            marker = 'SYSTEM_PROMPT'
-        else:
-            path = PROJECT_DIR / 'agent' / 'agent_prompt' / 'agent_prompt_astock.py'
-            marker = 'agent_system_prompt_astock'
-        try:
-            text = path.read_text(encoding='utf-8')
-            return text[:12000]
-        except OSError:
-            return f'{marker}（只读）'
+            from predict_v2.predict_layer.prompts import SYSTEM_PROMPT
+
+            return SYSTEM_PROMPT.strip()
+
+        from agent.agent_prompt.agent_prompt_astock import (
+            TRADE_CONTEXT_RULE, agent_system_prompt_astock,
+        )
+
+        filled_at_runtime = '（模拟运行时填入）'
+        template = agent_system_prompt_astock.format(
+            date=filled_at_runtime,
+            positions=filled_at_runtime,
+            yesterday_close_price=filled_at_runtime,
+            current_profit=filled_at_runtime,
+        ).strip()
+        return (
+            f'账户和交易日期{filled_at_runtime}。\n'
+            f'{TRADE_CONTEXT_RULE}\n\n{template}'
+        )
 
     def _launch_secret_env(self, section, model, index):
         explicit = str(model.get('api_key_env') or '').strip()
@@ -896,31 +1085,24 @@ class SaveHandler(SimpleHTTPRequestHandler):
     def _handle_launch_settings(self):
         """Load simulation/prediction settings while never returning API secrets."""
         targets = {
-            'trading': PROJECT_DIR / 'configs' / 'astock_config_day.json',
-            'prediction': PROJECT_DIR / 'predict_v2' / 'config.json',
+            'trading': TRADING,
+            'prediction': PREDICTION,
         }
         try:
-            from dotenv import load_dotenv
-            load_dotenv(PROJECT_DIR / '.env', override=False)
+            env_values = read_env(PROJECT_DIR / '.env')
             payload = {}
             for section, target in targets.items():
-                data = json.loads(target.read_text(encoding='utf-8'))
-                # predict_v2 uses a single `model` object; the UI edits a uniform models list.
-                if section == 'prediction' and not data.get('models') and isinstance(data.get('model'), dict):
-                    data['models'] = [data['model']]
-                changed = False
+                data = load_settings(target)
+                if section == 'prediction':
+                    data = normalize_prediction_config(data)
                 for index, model in enumerate(data.get('models') or []):
-                    had_legacy_key = 'openai_api_key' in model
                     model.pop('openai_api_key', None)
+                    model.pop('api_key', None)
                     env_key = self._launch_secret_env(section, model, index)
                     if not self._valid_launch_env_name(env_key):
                         env_key = self._launch_secret_env(section, {'signature': model.get('signature'), 'name': model.get('name')}, index)
-                    if had_legacy_key:
-                        changed = True
                     model['api_key_env'] = env_key
-                    model['has_api_key'] = bool(os.getenv(env_key))
-                if changed:
-                    target.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+                    model['has_api_key'] = bool(os.getenv(env_key, env_values.get(env_key, '')).strip())
                 payload[section] = data
             def prompt_items(path):
                 source = json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
@@ -953,35 +1135,29 @@ class SaveHandler(SimpleHTTPRequestHandler):
             if section not in ('trading', 'prediction') or not isinstance(data, dict):
                 self.send_error_response(400, 'section and settings object are required')
                 return
-            target = (PROJECT_DIR / ('configs/astock_config_day.json' if section == 'trading' else 'predict_v2/config.json')).resolve()
-            target.relative_to(PROJECT_DIR)
+            target = TRADING if section == 'trading' else PREDICTION
             # Secrets are intentionally out of band. The user fills them in .env.
             if payload.get('secrets'):
                 self.send_error_response(400, 'Do not submit secret values; fill the referenced environment variables in .env')
                 return
-            models = data.get('models') or []
+            clean = normalize_prediction_config(data) if section == 'prediction' else data
+            models = clean.get('models', [])
+            if not isinstance(models, list) or any(not isinstance(model, dict) for model in models):
+                self.send_error_response(400, 'models must be an array of objects')
+                return
             for index, model in enumerate(models):
                 env_key = self._launch_secret_env(section, model, index)
                 if not self._valid_launch_env_name(env_key):
                     self.send_error_response(400, f'Invalid API-key environment variable name: {env_key}')
                     return
-            clean = json.loads(json.dumps(data))
-            if section == 'prediction':
-                models = clean.get('models') or []
-                clean['model'] = models[0] if models else clean.get('model', {})
-                clean.pop('models', None)
-                clean['model'].pop('openai_api_key', None)
-                clean['model'].pop('has_api_key', None)
-                clean['model']['api_key_env'] = self._launch_secret_env(section, clean['model'], 0)
-            for index, model in enumerate(clean.get('models') or []):
                 model.pop('openai_api_key', None)
+                model.pop('api_key', None)
                 model.pop('has_api_key', None)
-                model['api_key_env'] = self._launch_secret_env(section, model, index)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(json.dumps(clean, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+                model['api_key_env'] = env_key
+            save_settings(target, clean)
             self._json_response(200, {'success': True, 'message': 'Settings saved; fill the referenced environment variables in .env'})
-        except json.JSONDecodeError:
-            self.send_error_response(400, 'Invalid JSON')
+        except ValueError as exc:
+            self.send_error_response(400, str(exc))
         except Exception as exc:
             self.send_error_response(500, str(exc))
 
@@ -1148,6 +1324,22 @@ class SaveHandler(SimpleHTTPRequestHandler):
                     sse({'type': 'success', 'message': 'U.S. market data update complete'})
                 else:
                     sse({'type': 'error', 'message': f'U.S. market update exit code {us_proc.returncode}'})
+            future_script = PROJECT_DIR / 'data' / 'get_Afuture_data.py'
+            if future_script.exists():
+                sse({'type': 'stage', 'message': 'Updating futures contracts'})
+                future_proc = subprocess.Popen(
+                    [sys.executable, str(future_script), '--start', start_date, '--end', today],
+                    cwd=str(PROJECT_DIR), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                    text=True, encoding='utf-8', errors='replace', env=env
+                )
+                for line in future_proc.stdout:
+                    sse({'type': 'line', 'line': line.rstrip()})
+                future_proc.wait()
+                results['期货'] = future_proc.returncode
+                if future_proc.returncode == 0:
+                    sse({'type': 'success', 'message': 'Futures data update complete'})
+                else:
+                    sse({'type': 'error', 'message': f'Futures update exit code {future_proc.returncode}'})
             failed = [name for name, code in results.items() if code != 0]
             if not failed:
                 sse({'type': 'success', 'message': '✓ 全部市场数据更新完成'})
@@ -1265,6 +1457,7 @@ class SaveHandler(SimpleHTTPRequestHandler):
             'astock': ('A股股票', PROJECT_DIR / 'data' / 'get_Astocks_data.py', 'data/Astocks'),
             'etf': ('场内 ETF', PROJECT_DIR / 'data' / 'get_etf_data.py', 'data/ETFs'),
             'us-market': ('美股股票和指数', PROJECT_DIR / 'data' / 'get_us_market_data.py', 'data/USstocks'),
+            'future': ('期货合约', PROJECT_DIR / 'data' / 'get_Afuture_data.py', 'data/Afuture'),
         }
         if asset_type not in definitions:
             raise ValueError('不支持的数据类型')
@@ -1316,6 +1509,7 @@ class SaveHandler(SimpleHTTPRequestHandler):
             'astock': (PROJECT_DIR / 'data' / 'Astocks', 'A_STOCK', 'stocks'),
             'etf': (PROJECT_DIR / 'data' / 'ETFs', 'ETF', 'stocks'),
             'us-market': (PROJECT_DIR / 'data' / 'USstocks', 'US_MARKET', 'stocks'),
+            'future': (PROJECT_DIR / 'data' / 'Afuture', 'FUTURE', 'stocks'),
         }
         if asset_type == 'us-market':
             # The unified downloader already writes stocks, indices and
@@ -1341,7 +1535,7 @@ class SaveHandler(SimpleHTTPRequestHandler):
     def _handle_run_prediction(self):
         """Run predict_v2 against the saved prediction config and stream logs."""
         script = PROJECT_DIR / 'predict_v2' / 'main.py'
-        config = PROJECT_DIR / 'predict_v2' / 'config.json'
+        config = PREDICTION
         if not script.exists() or not config.exists():
             self.send_error_response(404, 'predict_v2 配置或入口脚本不存在')
             return
@@ -1360,7 +1554,7 @@ class SaveHandler(SimpleHTTPRequestHandler):
                 pass
 
         env = {**os.environ, 'PYTHONIOENCODING': 'utf-8'}
-        cmd = [sys.executable, str(script), '--config', str(config), '--mode', 'predict']
+        cmd = [sys.executable, '-u', '-m', 'predict_v2.main', '--config', str(config), '--mode', 'predict']
         sse({'type': 'stage', 'message': '开始运行 predict_v2 预测任务'})
         try:
             proc = subprocess.Popen(cmd, cwd=str(PROJECT_DIR), stdout=subprocess.PIPE,
@@ -1383,7 +1577,7 @@ class SaveHandler(SimpleHTTPRequestHandler):
 
     def _handle_run_agent(self):
         """
-        Body: { "config_path": "configs/astock_config_day.json" }
+        Body: { "config_path": "configs/trading/config.json" }
         依次运行:
           1. python mcp_services_start.py   (PROJECT_DIR 下)
           2. python main_client.py <config_path>
@@ -1392,7 +1586,7 @@ class SaveHandler(SimpleHTTPRequestHandler):
         try:
             body        = self._read_body()
             payload     = json.loads(body)
-            config_path = payload.get('config_path', 'configs/astock_config_day.json')
+            config_path = payload.get('config_path', 'configs/trading/config.json')
         except Exception:
             self.send_error_response(400, 'Invalid JSON body'); return
 

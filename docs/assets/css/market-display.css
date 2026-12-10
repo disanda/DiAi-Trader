@@ -1,0 +1,124 @@
+#marketTableFilters, .column-settings {
+    margin-top: var(--spacing-8);
+}
+
+.mkt-up, .ast-up {
+    color: var(--color-red);
+}
+
+.mkt-dn, .ast-down {
+    color: var(--color-green);
+}
+
+#mktTbl {
+    min-width: max-content;
+}
+
+#mktTbl .mkt-cell-name {
+    max-width: 128px;
+    white-space: normal;
+}
+
+#mktTbl th .link-button {
+    padding-block: 0;
+    white-space: nowrap;
+}
+
+#mktTbl .market-code {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--color-white);
+    white-space: nowrap;
+}
+
+#mktTbl thead .market-code {
+    z-index: 3;
+}
+
+.column-settings .toolbar, .table-help {
+    margin-top: var(--spacing-8);
+}
+
+.ast-terminal {
+    width: min(var(--page-max-width), calc(100% - 24px));
+}
+
+.ast-layout, .ast-toolbar {
+    margin-top: var(--spacing-12);
+}
+
+.ast-toolbar + .form-hint {
+    margin-top: var(--spacing-4);
+}
+
+.ast-host {
+    width: 100%;
+    height: 100%;
+}
+
+.ast-sub-chart {
+    height: clamp(150px, 28dvh, 245px);
+}
+
+.ast-tooltip {
+    position: absolute;
+    z-index: 3;
+    max-width: calc(100% - 8px);
+}
+
+@media (min-width: 1000px) and (min-height: 520px) {
+    .market-layout {
+        --left-pane: clamp(290px, 26vw, 365px);
+    }
+
+    .market-view {
+        min-height: 0;
+        min-width: 0;
+    }
+
+    .market-view > .mkt-panel {
+        height: 100%;
+    }
+
+    .ast-terminal[open]:has(.ast-layout) {
+        display: flex;
+        flex-direction: column;
+        width: min(1180px, calc(100% - 32px));
+        height: min(810px, calc(100dvh - 32px));
+        overflow: hidden;
+    }
+
+    .ast-terminal > :is(.modal-head, .status) {
+        flex-shrink: 0;
+    }
+
+    .ast-layout {
+        --right-pane: clamp(245px, 27vw, 330px);
+        flex: 1 1 auto;
+    }
+
+    .ast-chart {
+        display: flex;
+        flex-direction: column;
+    }
+
+    .ast-chart > * {
+        flex-shrink: 0;
+    }
+
+    .ast-chart > .chart-container {
+        height: auto;
+    }
+
+    .ast-main-chart {
+        flex: 2 1 0;
+        min-height: 190px;
+    }
+
+    .ast-sub-chart {
+        flex: 1 1 0;
+        min-height: 122px;
+    }
+}
+

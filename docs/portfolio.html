@@ -1,154 +1,110 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DiAi-自交易系统</title>
+    <title>持仓分析 | DiAi 自交易系统</title>
     <link rel="icon" type="image/svg+xml" href="figs/stock.svg">
-    <link rel="stylesheet" href="assets/css/styles.css?v=4.0">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/marked@latest/marked.min.js"></script>
+    <link rel="stylesheet" href="assets/css/styles.css?v=20261205.3">
 </head>
 <body>
-    <nav class="navbar">
+    <a class="skip-link" href="#main-content">跳到正文</a>
+    <header class="navbar">
         <div class="nav-container">
-            <div class="nav-brand">
-                <span class="brand-icon">📊</span>
-                <h1>DiAi-自交易系统</h1>
-            </div>
-            <ul class="nav-menu">
-                <li><a href="index.html" class="nav-link">行情展示</a></li>
-                <li><a href="portfolio.html" class="nav-link active">持仓分析</a></li>
-                <li><a href="choose_stock.html" class="nav-link">标的管理</a></li>
-                <li><a href="run_agent.html" class="nav-link">启动模拟</a></li>
-                <li><a href="prompt.html" class="nav-link">提示词管理</a></li>
-                <li><a href="market-display.html" class="nav-link ">A股大盘</a></li>
-                <li><a href="predict-competition.html" class="nav-link">预测竞赛</a></li>
-                <a href="https://github.com/HKUDS/AI-Trader" target="_blank" rel="noopener noreferrer" class="github-link" aria-label="View source on GitHub">
-                <svg class="github-icon" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg">
-                    <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-                </svg>
-                </a>
-            </ul>
-            <div class="market-selector">
-                <select id="marketSelector" class="market-select">
-                    <option value="sse50" data-dir="agent_data_astock/sse_50_day" selected>🇨🇳 上证50</option>
-                    <option value="zxg_17" data-dir="agent_data_astock/ZXG_17_day">🇨🇳 自选股-17</option>
-                    <option value="zxg_30" data-dir="agent_data_astock/ZXG_30_day">🇨🇳 自选股-30</option>
-                    <option value="etf_30" data-dir="agent_data_astock/ETF_30_day">🇨🇳 ETF-30</option>
-                    <option value="gem" data-dir="agent_data_astock/Index_Pre">🇨🇳 创业板指</option>
-                </select>
-                <div id="granularityWrapper" class="granularity-wrapper hidden">
-                    <div class="granularity-divider"></div>
-                    <button id="weeklyBtn" class="granularity-btn" title="Weekly Data">周线</button>
-                    <button id="dailyBtn" class="granularity-btn active" title="Daily Data">日线</button>
-                    <button id="hourlyBtn" class="granularity-btn" title="Hourly Data">小时</button>
-                </div>
-            </div>
+            <p class="nav-brand">DiAi 自交易系统</p>
+            <nav aria-label="主导航">
+                <ul class="nav-menu">
+                    <li><a href="index.html">行情展示</a></li>
+                    <li><a href="portfolio.html" aria-current="page">持仓分析</a></li>
+                    <li><a href="choose_stock.html">自选标的</a></li>
+                    <li><a href="run_agent.html">启动模拟</a></li>
+                    <li><a href="prompt.html">提示词管理</a></li>
+                    <li><a href="market-display.html">日线大盘</a></li>
+                    <li><a href="predict-competition.html">预测竞赛</a></li>
+                    <li><a href="https://github.com/HKUDS/AI-Trader" target="_blank" rel="noopener noreferrer">GitHub 上游项目</a></li>
+                </ul>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <main class="container">
-        <header class="page-header">
-            <h2>智能体持仓展示</h2>
-            <p class="subtitle">详细分析每个智能体的交易表现</p>
+    <main class="container workspace" id="main-content" tabindex="-1">
+        <header class="page-header page-toolbar">
+            <div>
+                <h1>智能体持仓展示</h1>
+                <p>查看各智能体的资产、当前持仓和交易日志。</p>
+            </div>
+            <div class="toolbar">
+                <label for="marketSelector">市场</label>
+                <select id="marketSelector" disabled><option value="">正在加载…</option></select>
+                <button type="button" id="refreshSimulations">刷新账本</button>
+                <label for="agentSelect">智能体</label>
+                <select id="agentSelect" disabled><option>正在加载…</option></select>
+            </div>
         </header>
+        <p class="status" id="loadingOverlay" role="status">正在加载持仓数据…</p>
 
-        <section class="agent-selector-section">
-            <label for="agentSelect">智能体选择:</label>
-            <select id="agentSelect" class="agent-select"></select>
-        </section>
+        <div class="workspace-layout portfolio-layout">
+            <div class="workspace-pane pane-sections" role="region" aria-label="资产概况与占比" tabindex="0">
+                <section class="rule-block" aria-labelledby="metricsHeading">
+                    <h2 id="metricsHeading">总体信息</h2>
+                    <dl class="metrics compact-metrics">
+                        <div><dt>总资产价值</dt><dd id="totalAsset">—</dd></div>
+                        <div><dt>总收益率</dt><dd id="totalReturn">—</dd></div>
+                        <div><dt>账面现金</dt><dd id="cashPosition">—</dd></div>
+                        <div><dt>冻结保证金</dt><dd id="frozenMargin">—</dd></div>
+                        <div><dt>可用现金</dt><dd id="availableCash">—</dd></div>
+                        <div><dt>总交易次数</dt><dd id="totalTrades">—</dd></div>
+                    </dl>
+                </section>
 
-        <section class="portfolio-grid">
-            <div class="portfolio-card">
-                <h3>总体信息</h3>
-                <div class="metrics-list">
-                    <div class="metric-item">
-                        <span class="metric-label">总资产价值</span>
-                        <span class="metric-value" id="totalAsset">$0.00</span>
+                <section class="rule-block" aria-labelledby="allocationHeading">
+                    <h2 id="allocationHeading">股票与现金占比</h2>
+                    <p id="allocationMessage" class="status" hidden></p>
+                    <div class="chart-container chart-container-small" id="allocationChartContainer" hidden>
+                        <canvas id="allocationChart" role="img" aria-label="各标的在投资组合中的持仓比例"></canvas>
                     </div>
-                    <div class="metric-item">
-                        <span class="metric-label">总收益率</span>
-                        <span class="metric-value" id="totalReturn">0.00%</span>
+                </section>
+            </div>
+
+            <div class="workspace-pane pane-sections" role="region" aria-label="持仓明细与交易日志" tabindex="0">
+                <section class="rule-block" aria-labelledby="holdingsHeading">
+                    <h2 id="holdingsHeading">当前持仓</h2>
+                    <p class="table-help narrow-only">持仓表可横向滚动。</p>
+                    <div class="table-scroll table-viewport" role="region" aria-label="持仓明细表" tabindex="0">
+                        <table class="holdings-table">
+                            <thead>
+                                <tr><th scope="col">标的代码</th><th scope="col">仓位</th><th scope="col">最近价格</th><th scope="col">市值 / 浮动盈亏</th><th scope="col">仓位比例</th></tr>
+                            </thead>
+                            <tbody id="holdingsTableBody"><tr><td colspan="5">正在加载持仓…</td></tr></tbody>
+                        </table>
                     </div>
-                    <div class="metric-item">
-                        <span class="metric-label">现金仓位</span>
-                        <span class="metric-value" id="cashPosition">$0.00</span>
-                    </div>
-                    <div class="metric-item">
-                        <span class="metric-label">总交易次数</span>
-                        <span class="metric-value" id="totalTrades">0</span>
-                    </div>
-                </div>
-            </div>
+                </section>
 
-            <div class="portfolio-card">
-                <h3>持仓比例图</h3>
-                <div class="chart-container-small">
-                    <canvas id="allocationChart"></canvas>
-                </div>
+                <section class="rule-block" aria-labelledby="journalHeading">
+                    <h2 id="journalHeading">交易日志</h2>
+                    <details>
+                        <summary>查看最近成交</summary>
+                        <ul id="portfolioTrades"><li>请选择一个智能体。</li></ul>
+                    </details>
+                    <details id="tradingLog">
+                        <summary>查看日志</summary>
+                        <div id="tradingLogContent"><p>请选择一个智能体。</p></div>
+                    </details>
+                </section>
             </div>
-        </section>
-
-        <section class="holdings-section">
-            <h3>当前持仓</h3>
-            <div class="holdings-scroll-wrapper">
-                <div class="holdings-table-container">
-                    <table class="holdings-table">
-                        <thead>
-                            <tr>
-                                <th>股票代码</th>
-                                <th>仓位</th>
-                                <th>股票当前价格</th>
-                                <th>持仓市值</th>
-                                <th>仓位比例</th>
-                            </tr>
-                        </thead>
-                        <tbody id="holdingsTableBody">
-                            <!-- Populated by JavaScript -->
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </section>
-
-        <!-- Trading Log Section -->
-        <section class="trading-log-section">
-            <div class="trading-log-header" id="tradingLogHeader">  <!-- 新添加 -->
-                <div class="section-header">
-                    <h3>
-                        <span class="section-icon">📋</span>
-                        交易日志
-                        <span class="live-indicator"></span>
-                    </h3>
-                </div>
-                <span class="collapse-icon"></span>
-            </div>
-            <div class="trading-log-content collapsed" id="tradingLogContent">  <!-- 修改 id 并加 collapsed -->
-                <div class="no-selection-message">
-                        请从排行榜选择一个智能体查看其详细交易日志
-                </div>
-            </div>
-        </section>
-
-        <div class="loading-overlay" id="loadingOverlay">
-            <div class="spinner"></div>
-            <p>Loading portfolio data...</p>
         </div>
-
-
-        <button class="scroll-to-top" id="scrollToTop" aria-label="Scroll to top">
-            ↑
-        </button>
     </main>
 
     <footer class="footer">
-        <p>DiAi &copy; 2026 | 智能体自主交易系统 </p>
+        <p>DiAi &copy; 2026 | 智能体自主交易系统</p>
     </footer>
 
-    <script src="assets/js/config-loader.js?v=14.0"></script>
-    <script src="assets/js/data-loader.js?v=14.0"></script>
-    <script src="assets/js/portfolio.js?v=7.0"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked@latest/marked.min.js"></script>
+    <script src="assets/js/config-loader.js?v=20261205.2"></script>
+    <script src="assets/js/data-loader.js?v=20261205.2"></script>
+    <script src="assets/js/chart-theme.js?v=20261205"></script>
+    <script src="assets/js/portfolio.js?v=20261205.2"></script>
 </body>
 </html>

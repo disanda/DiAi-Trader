@@ -1,168 +1,108 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DiAi-自交易系统</title>
+    <title>行情展示 | DiAi 自交易系统</title>
     <link rel="icon" type="image/svg+xml" href="figs/stock.svg">
-    <link rel="stylesheet" href="assets/css/styles.css?v=4.0">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/marked@latest/marked.min.js"></script>
-    <script src="https://unpkg.com/lightweight-charts@4/dist/lightweight-charts.standalone.production.js"></script>
+    <link rel="stylesheet" href="assets/css/styles.css?v=20261205.3">
 </head>
 <body>
-    <nav class="navbar">
+    <a class="skip-link" href="#main-content">跳到正文</a>
+    <header class="navbar">
         <div class="nav-container">
-            <div class="nav-brand">
-                <span class="brand-icon">📊</span>
-                <h1>DiAi-自交易系统</h1>
-            </div>
-            <ul class="nav-menu">
-                <li><a href="index.html" class="nav-link active">行情展示</a></li>
-                <li><a href="portfolio.html" class="nav-link">持仓分析</a></li>
-                <li><a href="choose_stock.html" class="nav-link">标的管理</a></li>
-                <li><a href="run_agent.html" class="nav-link">启动模拟</a></li>
-                <li><a href="prompt.html" class="nav-link">提示词管理</a></li>
-                <li><a href="market-display.html" class="nav-link ">A股大盘</a></li>
-                <li><a href="predict-competition.html" class="nav-link">预测竞赛</a></li>
-                <a href="https://github.com/HKUDS/AI-Trader" target="_blank" rel="noopener noreferrer" class="github-link icon-only" aria-label="View source on GitHub">
-                <svg class="github-icon" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-                </svg>
-                </a>
-            </ul>
-            <div class="market-selector">
-                <select id="marketSelector" class="market-select">
-                    <option value="sse50" data-dir="agent_data_astock/sse_50_day" selected>🇨🇳 上证50</option>
-                    <option value="zxg_17" data-dir="agent_data_astock/ZXG_17_day">🇨🇳 自选股-17</option>
-                    <option value="zxg_30" data-dir="agent_data_astock/ZXG_30_day">🇨🇳 自选股-30</option>
-                    <option value="etf_30" data-dir="agent_data_astock/ETF_30_day">🇨🇳 ETF-30</option>
-                    <option value="gem" data-dir="agent_data_astock/Index_Pre">🇨🇳 Index_Pre</option>
-                </select>
-                <div id="granularityWrapper" class="granularity-wrapper hidden">
-                    <div class="granularity-divider"></div>
-                    <button id="weeklyBtn" class="granularity-btn" title="Weekly Data">周线</button>
-                    <button id="dailyBtn" class="granularity-btn active" title="Daily Data">日线</button>
-                    <button id="hourlyBtn" class="granularity-btn" title="Hourly Data">小时</button>
-                </div>
-            </div>
+            <p class="nav-brand">DiAi 自交易系统</p>
+            <nav aria-label="主导航">
+                <ul class="nav-menu">
+                    <li><a href="index.html" aria-current="page">行情展示</a></li>
+                    <li><a href="portfolio.html">持仓分析</a></li>
+                    <li><a href="choose_stock.html">自选标的</a></li>
+                    <li><a href="run_agent.html">启动模拟</a></li>
+                    <li><a href="prompt.html">提示词管理</a></li>
+                    <li><a href="market-display.html">日线大盘</a></li>
+                    <li><a href="predict-competition.html">预测竞赛</a></li>
+                    <li><a href="https://github.com/HKUDS/AI-Trader" target="_blank" rel="noopener noreferrer">GitHub 上游项目</a></li>
+                </ul>
+            </nav>
         </div>
-    </nav>
+    </header>
 
-    <main class="container">
-        <header class="page-header">
-            <h2>AI 智能体 性能比较</h2>
-            <p class="subtitle" id="marketSubtitle">记录不同智能体在股票自主交易期间的行为</p>
+    <main class="container workspace" id="main-content" tabindex="-1">
+        <header class="page-header page-toolbar">
+            <div>
+                <h1>AI 智能体性能比较</h1>
+                <p id="marketSubtitle">记录不同智能体在股票自主交易期间的行为</p>
+            </div>
+            <div class="toolbar">
+                <label for="marketSelector">市场</label>
+                <select id="marketSelector" disabled><option value="">正在加载…</option></select>
+                <button type="button" id="refreshSimulations">刷新账本</button>
+            </div>
         </header>
+        <p class="status" id="loadingOverlay" role="status">正在加载交易数据…</p>
 
-        <section class="stats-grid">
-            <div class="stat-card">
-                <div class="stat-label">智能体数量</div>
-                <div class="stat-value" id="agent-count">-</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-label">交易日期</div>
-                <div class="stat-value" id="trading-period">-</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-label">最佳智能体</div>
-                <div class="stat-value" id="best-performer">-</div>
-            </div>
-            <div class="stat-card">
-                <div class="stat-label">最佳利润</div>
-                <div class="stat-value" id="avg-return">-</div>
-            </div>
-        </section>
+        <div class="workspace-layout asset-layout">
+            <section class="workspace-pane pane-fill rule-block" aria-labelledby="assetHeading" tabindex="0">
+                <h2 id="assetHeading">资产交易走势图</h2>
+                <div class="toolbar section-tools">
+                    <button type="button" id="k-line-mode" aria-pressed="false" disabled>基准 K 线</button>
+                    <button type="button" id="toggle-log" aria-pressed="false" disabled>对数刻度</button>
+                    <button type="button" id="export-chart" disabled>导出数据</button>
+                </div>
+                <p id="assetChartMessage" class="status" role="status" hidden></p>
+                <div class="chart-container pane-content" id="assetChartContainer" hidden>
+                    <canvas id="assetChart" role="img" aria-label="智能体资产随交易日期变化的折线图"></canvas>
+                </div>
+                <div class="chart-container pane-content hidden" id="klinesChartContainer">
+                    <div id="klinesChart" role="img" aria-label="基准行情 K 线图"></div>
+                </div>
+                <ul class="chart-legend" id="agentLegend" aria-label="资产曲线图例，选择名称可切换显示"></ul>
+                <ul class="chart-legend" id="benchmarkLegend" aria-label="基准 K 线图例" hidden></ul>
+            </section>
 
-        <section class="chart-section">
-            <div class="chart-card hero">
-                <div class="chart-header">
-                    <h3>资产交易走势图</h3>
-                    <div class="chart-controls">
-                        <button class="btn-secondary" id="k-line-mode">基准K线</button>
-                        <button class="btn-secondary" id="toggle-log">线性尺度</button>
-                        <button class="btn-secondary" id="export-chart">导出数据</button>
+            <div class="workspace-pane pane-sections" role="region" aria-label="表现统计与交易记录" tabindex="0">
+                <dl class="metrics">
+                    <div><dt>智能体数量</dt><dd id="agent-count">—</dd></div>
+                    <div><dt>交易日期</dt><dd id="trading-period">—</dd></div>
+                    <div><dt>最佳智能体</dt><dd id="best-performer">—</dd></div>
+                    <div><dt>最佳收益率</dt><dd id="avg-return">—</dd></div>
+                </dl>
+
+                <section class="rule-block" aria-labelledby="leaderboardHeading">
+                    <h2 id="leaderboardHeading">性能排行榜</h2>
+                    <div class="table-scroll table-viewport" id="leaderboardRegion" role="region" aria-label="智能体排名表" tabindex="0" hidden>
+                        <table>
+                            <thead><tr><th scope="col">排名</th><th scope="col">智能体</th><th scope="col">当前资产</th><th scope="col">资产盈亏</th><th scope="col">收益率</th></tr></thead>
+                            <tbody id="leaderboardList"></tbody>
+                        </table>
                     </div>
-                </div>
-                <!-- 线性图表容器 -->
-                <div class="chart-container" id="assetChartContainer">
-                    <canvas id="assetChart"></canvas>
-                </div>
-                <!-- K线图表容器（初始隐藏） -->
-                <div class="chart-container hidden" id="klinesChartContainer" style="height: 500px;">
-                    <div id="klinesChart" style="width: 100%; height: 100%;"></div>
-                </div>
+                    <p class="status" id="leaderboardMessage">正在加载排行榜…</p>
+                </section>
+
+                <section class="rule-block" aria-labelledby="tradeHeading">
+                    <h2 id="tradeHeading">交易记录</h2>
+                    <div id="tradeTimeline"><p>选择排行榜中的智能体查看交易记录。</p></div>
+                    <details id="actionFlow" hidden>
+                        <summary>完整交易记录与决策理由</summary>
+                        <div class="action-list" id="actionList"></div>
+                    </details>
+                </section>
             </div>
-        </section>
-
-        <!-- Leaderboard and Action Flow Section -->
-        <section class="insights-section">
-            <!-- Leaderboard (Left Half) -->
-            <div class="leaderboard-section">
-                <div class="section-header">
-                    <h3>
-                        <span class="section-icon">🏆</span>
-                        性能排行榜
-                        <span class="live-indicator"></span>
-                    </h3>
-                </div>
-                <div class="leaderboard-list" id="leaderboardList">
-                    <!-- Populated by JavaScript -->
-                </div>
-            </div>
-
-            <!-- Action Flow (Right Half) - Now Collapsible -->
-            <div class="action-flow-section">
-                <div class="action-flow-header" id="actionFlowHeader">
-                    <div class="section-header" style="margin: 0;">
-                        <h3 style="margin: 0;">
-                            <span class="section-icon">💹</span>
-                            最近交易记录
-                            <span class="live-indicator"></span>
-                        </h3>
-                    </div>
-                    <span class="collapse-icon">▼</span>
-                </div>
-                <div class="action-list collapsed" id="actionList">
-                    <div class="no-selection-message">
-                        请从左侧排行榜选择一个智能体查看其交易记录
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <section class="trade-history-section">
-            <h3>最近交易记录</h3>
-            <div class="trade-timeline" id="tradeTimeline">
-                <!-- Populated by JavaScript -->
-            </div>
-        </section>
-
-        <section class="legend-section">
-            <h3>Agent Legend</h3>
-            <div class="agent-legend" id="agentLegend"></div>
-        </section>
-
-        <div class="loading-overlay" id="loadingOverlay">
-            <div class="spinner"></div>
-            <p>Loading trading data...</p>
         </div>
-
-        <button class="scroll-to-top" id="scrollToTop" aria-label="Scroll to top">
-            ↑
-        </button>
     </main>
 
     <footer class="footer">
-        <p>DiAi &copy; 2026 | 智能体自主交易系统 </p>
+        <p>DiAi &copy; 2026 | 智能体自主交易系统</p>
     </footer>
 
-    <!-- Original Scripts -->
-    <script src="assets/js/config-loader.js?v=14.0"></script>
-    <script src="assets/js/data-loader.js?v=14.0"></script>
-    <script src="assets/js/transaction-loader.js?v=12.0"></script>
-    <script src="assets/js/asset-chart.js?v=12.0"></script>
-    <script src="assets/js/candle-chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/js-yaml@4.1.0/dist/js-yaml.min.js"></script>
+    <script src="https://unpkg.com/lightweight-charts@4/dist/lightweight-charts.standalone.production.js"></script>
+    <script src="assets/js/config-loader.js?v=20261205.2"></script>
+    <script src="assets/js/data-loader.js?v=20261205.2"></script>
+    <script src="assets/js/transaction-loader.js?v=20261205.2"></script>
+    <script src="assets/js/chart-theme.js?v=20261205"></script>
+    <script src="assets/js/asset-chart.js?v=20261205.3"></script>
+    <script src="assets/js/candle-chart.js?v=20261205"></script>
 </body>
 </html>

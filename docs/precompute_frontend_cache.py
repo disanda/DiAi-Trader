@@ -49,8 +49,8 @@ def get_data_version_hash(market_config):
 
 def load_config():
     """Load the YAML configuration file."""
-    config_path = Path(__file__).parent.parent / 'docs' / 'config.yaml'
-    with open(config_path, 'r') as f:
+    config_path = Path(__file__).resolve().parent.parent / 'configs' / 'display' / 'config.yaml'
+    with open(config_path, encoding='utf-8') as f:
         return yaml.safe_load(f)
 
 
@@ -77,12 +77,7 @@ def load_position_data(agent_folder, market_config):
 
 def load_price_data_us(symbol):
     """Load price data for a US stock."""
-    # Try hourly data first
-    price_file = Path(__file__).parent.parent / 'docs' / 'data' / f'Ahourly_prices_{symbol}.json'
-
-    if not price_file.exists():
-        # Fall back to daily data
-        price_file = Path(__file__).parent.parent / 'docs' / 'data' / f'daily_prices_{symbol}.json'
+    price_file = Path(__file__).parent.parent / 'docs' / 'data' / f'daily_prices_{symbol}.json'
 
     if not price_file.exists():
         return None
@@ -90,15 +85,14 @@ def load_price_data_us(symbol):
     try:
         with open(price_file, 'r') as f:
             data = json.load(f)
-            # Support both hourly (60min) and daily data formats
-            return data.get('Time Series (60min)') or data.get('Time Series (Daily)')
+            return data.get('Time Series (Daily)')
     except Exception as e:
         print(f"Warning: Failed to load price data for {symbol}: {e}")
         return None
 
 
 def load_price_data_cn(market_config=None):
-    """Load all A-share price data from merged.jsonl or merged_hourly.jsonl."""
+    """Load daily A-share prices from merged JSONL."""
     # Determine which file to load based on market config
     if market_config and market_config.get('price_data_file'):
         price_data_file = market_config['price_data_file']
@@ -110,10 +104,6 @@ def load_price_data_cn(market_config=None):
     if not merged_file.exists():
         return {}
 
-    # Determine which time series key to use
-    time_granularity = market_config.get('time_granularity', 'daily') if market_config else 'daily'
-    time_series_key = 'Time Series (60min)' if time_granularity == 'hourly' else 'Time Series (Daily)'
-
     price_cache = {}
     with open(merged_file, 'r') as f:
         for line in f:
@@ -123,8 +113,7 @@ def load_price_data_cn(market_config=None):
             try:
                 data = json.loads(line)
                 symbol = data['Meta Data']['2. Symbol']
-                # Try the configured time series key, fall back to Daily if not found
-                price_cache[symbol] = data.get(time_series_key) or data.get('Time Series (Daily)')
+                price_cache[symbol] = data.get('Time Series (Daily)')
             except Exception as e:
                 print(f"Warning: Failed to parse A-share price data: {e}")
 
@@ -133,58 +122,12 @@ def load_price_data_cn(market_config=None):
 
 def get_closing_price(symbol, date, price_data, market='us'):
     """Get closing price for a symbol on a specific date."""
-    if market == 'us':
-        prices = price_data.get(symbol)
-        if not prices:
-            return None
-
-        # Try exact match first
-        if date in prices:
-            return float(prices[date].get('4. close') or prices[date].get('4. sell price', 0))
-
-        return None
-
-    else:  # cn market
-        prices = price_data.get(symbol)
-        if not prices:
-            return None
-
-        # Try exact match first (for hourly data)
-        if date in prices:
-            price_value = prices[date].get('4. close') or prices[date].get('4. sell price', 0)
-            if price_value and price_value != 'N/A':
-                return float(price_value)
-
-        # Extract date only for daily data matching
-        date_only = date.split(' ')[0]
-
-        if date_only in prices:
-            price_value = prices[date_only].get('4. close') or prices[date_only].get('4. sell price', 0)
-            if price_value and price_value != 'N/A':
-                return float(price_value)
-
-        # Try to find the REQUESTED timestamp or closest earlier timestamp on same date
-        date_prefix = date_only
-        matching_keys = [k for k in prices.keys() if k.startswith(date_prefix)]
-
-        if matching_keys:
-            # For hourly timestamps, find the exact or closest earlier time
-            if ':' in date:  # Hourly timestamp requested
-                # Try to find exact or closest earlier match
-                matching_keys = [k for k in matching_keys if k <= date]
-                if matching_keys:
-                    closest_key = sorted(matching_keys)[-1]
-                    price_value = prices[closest_key].get('4. close') or prices[closest_key].get('4. sell price', 0)
-                    if price_value and price_value != 'N/A':
-                        return float(price_value)
-            else:  # Daily date requested
-                # Use last available time on that day
-                last_key = sorted(matching_keys)[-1]
-                price_value = prices[last_key].get('4. close') or prices[last_key].get('4. sell price', 0)
-                if price_value and price_value != 'N/A':
-                    return float(price_value)
-
-        return None
+    prices = price_data.get(symbol) or {}
+    bar = prices.get(date[:10]) or {}
+    price = bar.get('4. close') or bar.get('4. sell price')
+    if price and price != 'N/A':
+        return float(price)
+    return None
 
 
 def calculate_asset_value(position, date, price_data, market='us'):
@@ -234,7 +177,7 @@ def process_agent_data_us(agent_config, market_config):
     # Group positions by timestamp and take only the last position for each timestamp
     positions_by_timestamp = {}
     for position in positions:
-        timestamp = position['date']
+        timestamp = position['date'][:10]
         if timestamp not in positions_by_timestamp or position['id'] > positions_by_timestamp[timestamp]['id']:
             positions_by_timestamp[timestamp] = position
 
@@ -244,7 +187,7 @@ def process_agent_data_us(agent_config, market_config):
     # Calculate asset history
     asset_history = []
     for position in unique_positions:
-        timestamp = position['date']
+        timestamp = position['date'][:10]
         asset_value = calculate_asset_value(position, timestamp, price_data, 'us')
         asset_history.append({
             'date': timestamp,
@@ -281,32 +224,11 @@ def process_agent_data_cn(agent_config, market_config, price_cache):
         print(f"    No positions found for {agent_folder}")
         return None
 
-    # Detect if data is hourly or daily
-    first_date = positions[0]['date'] if positions else ''
-    is_hourly_data = ':' in first_date
-
-    # Check if we should preserve hourly timestamps or aggregate to daily
-    preserve_hourly = market_config.get('time_granularity') == 'hourly' and is_hourly_data
-
-    # Group positions appropriately
     positions_by_key = {}
     for position in positions:
-        if preserve_hourly:
-            # For hourly market: keep full timestamp as key
-            key = position['date']
-        elif is_hourly_data:
-            # For daily market with hourly data: aggregate by date
-            key = position['date'].split(' ')[0]
-        else:
-            # For daily data: use date as-is
-            key = position['date']
-
-        # For date-based aggregation, skip weekends
-        if not preserve_hourly:
-            date_str = key if not is_hourly_data else key.split(' ')[0]
-            date_obj = datetime.strptime(date_str, '%Y-%m-%d')
-            if date_obj.weekday() in [5, 6]:  # Saturday or Sunday
-                continue
+        key = position['date'][:10]
+        if datetime.strptime(key, '%Y-%m-%d').weekday() >= 5:
+            continue
 
         # Keep the position with the highest ID for each key
         if key not in positions_by_key or position['id'] > positions_by_key[key]['id']:
@@ -322,35 +244,6 @@ def process_agent_data_cn(agent_config, market_config, price_cache):
     if not unique_positions:
         print(f"    No unique positions for {agent_folder}")
         return None
-
-    # For hourly data, just return all positions without date filling
-    if preserve_hourly:
-        asset_history = []
-        for position in unique_positions:
-            asset_value = calculate_asset_value(position, position['dateKey'], price_cache, 'cn')
-            if asset_value is not None:
-                asset_history.append({
-                    'date': position['dateKey'],
-                    'value': asset_value,
-                    'id': position['id'],
-                    'action': position.get('this_action')
-                })
-
-        if not asset_history:
-            print(f"    No valid asset history for {agent_folder}")
-            return None
-
-        result = {
-            'name': agent_folder,
-            'positions': [{'date': p['dateKey'], 'id': p['id'], 'positions': p['positions']} for p in unique_positions],
-            'assetHistory': asset_history,
-            'initialValue': asset_history[0]['value'] if asset_history else 10000,
-            'currentValue': asset_history[-1]['value'] if asset_history else 0,
-            'return': ((asset_history[-1]['value'] - asset_history[0]['value']) / asset_history[0]['value'] * 100) if asset_history else 0
-        }
-
-        print(f"    ✓ {len(result['positions'])} positions, {len(asset_history)} data points (hourly)")
-        return result
 
     # For daily aggregated data: fill gaps and calculate values
     # Get date range
@@ -421,7 +314,7 @@ def process_benchmark_us(market_config, agents_data=None):
     try:
         with open(benchmark_path, 'r') as f:
             data = json.load(f)
-            time_series = data.get('Time Series (60min)') or data.get('Time Series (Daily)')
+            time_series = data.get('Time Series (Daily)')
 
         if not time_series:
             print("    No time series data in QQQ benchmark")
@@ -510,7 +403,7 @@ def process_benchmark_cn(market_config, agents_data=None):
     try:
         with open(benchmark_path, 'r') as f:
             data = json.load(f)
-            time_series = data.get('Time Series (Daily)')
+            time_series = data.get('Time Series (Daily)') or data.get('Time Series ({freq})')
 
         if not time_series:
             print("    No time series data in SSE 50 benchmark")
@@ -541,48 +434,20 @@ def process_benchmark_cn(market_config, agents_data=None):
             print(f"    Date filter: {start_date_filter} to {end_date_filter}")
             print(f"    Using initial value from agents: {initial_value}")
 
-        # Detect if this is hourly market by checking agent timestamps
-        is_hourly_market = False
-        all_agent_timestamps = set()
-        if agents_data:
-            for agent_name, agent_data in agents_data.items():
-                if agent_data.get('assetHistory'):
-                    first_date = agent_data['assetHistory'][0]['date']
-                    if ':' in first_date:
-                        is_hourly_market = True
-                    # Collect all agent timestamps for hourly expansion
-                    for h in agent_data['assetHistory']:
-                        all_agent_timestamps.add(h['date'])
-            print(f"    Market type: {'Hourly' if is_hourly_market else 'Daily'}")
-
         # Convert to asset history format
         asset_history = []
         dates = sorted(time_series.keys())
 
         benchmark_start_price = None
 
-        # For hourly markets, use agent timestamps; for daily markets, use benchmark dates
-        timestamps_to_use = sorted(all_agent_timestamps) if is_hourly_market else dates
-
-        for timestamp in timestamps_to_use:
+        for timestamp in dates:
             # Apply date filtering to match agent date ranges
             if start_date_filter and timestamp < start_date_filter:
                 continue
             if end_date_filter and timestamp > end_date_filter:
                 continue
 
-            # Find the benchmark price
-            if is_hourly_market:
-                # For hourly timestamps, extract date part and look up daily price
-                date_only = timestamp.split(' ')[0]
-                if date_only not in time_series:
-                    continue
-                close_price = float(time_series[date_only].get('4. close') or time_series[date_only].get('4. sell price', 0))
-            else:
-                # For daily timestamps, direct lookup
-                if timestamp not in time_series:
-                    continue
-                close_price = float(time_series[timestamp].get('4. close') or time_series[timestamp].get('4. sell price', 0))
+            close_price = float(time_series[timestamp].get('4. close') or time_series[timestamp].get('4. sell price', 0))
 
             if benchmark_start_price is None:
                 benchmark_start_price = close_price
@@ -661,7 +526,7 @@ def generate_cache_for_market(market_id, market_config, config):
 
     # Create cache object
     # Add a manual version prefix to force cache invalidation when data structure changes
-    CACHE_FORMAT_VERSION = 'v4'  # Increment this when changing data structure (v4: fixed hourly SSE-50 benchmark)
+    CACHE_FORMAT_VERSION = 'v5'  # Daily valuations and benchmark dates.
     cache = {
         'version': f"{CACHE_FORMAT_VERSION}_{version}",
         'generatedAt': datetime.now().isoformat(),
@@ -693,12 +558,9 @@ def main():
     # Load configuration
     config = load_config()
 
-    # Process each market (generate cache even for hidden markets like cn_hour)
     markets = config.get('markets', {})
 
     for market_id, market_config in markets.items():
-        # Generate cache for all markets with data directories, even if UI-disabled
-        # This allows 1D/1H toggle to work with cached data
         try:
             generate_cache_for_market(market_id, market_config, config)
         except Exception as e:

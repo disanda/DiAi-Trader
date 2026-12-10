@@ -12,6 +12,7 @@ class DataLoader {
         this.config = null;
         this.baseDataPath = '';
         this.currentMarket = 'sse50'; // 'us' or 'cn'
+        this.contractCache = {};
         this.nameCache = {}; // 新增：专门存股票名称
     }
 
@@ -20,6 +21,7 @@ class DataLoader {
         this.currentMarket = market;
         this.agentData = {};
         this.priceCache = {};
+        this.contractCache = {};
     }
 
     // Get current market
@@ -37,7 +39,6 @@ class DataLoader {
             'etf_30': 'etf_30',        // etf_30 -> config.yaml markets.etf_30
             'zz500':  'zz500',        // zz500 -> config.yaml markets.zz500
             'cn':     'cn',        // cn -> config.yaml markets.cn
-            'cn_hour': 'cn',       // cn_hour -> config.yaml markets.cn_hour
             'us':     'us',        // us -> config.yaml markets.us (if exists)
         };
         
@@ -74,11 +75,12 @@ class DataLoader {
                 'etf_30': 'etf_30',        // etf_30 -> config.yaml markets.etf_30
                 'gem':    'cn',        
                 'cn':     'cn',        
-                'cn_hour': 'cn',       
                 'us':     'us',        
             };
             const configKey = marketMapping[this.currentMarket] || this.currentMarket;
             const enabledAgents = window.configLoader.getEnabledAgents(configKey);
+
+            if (marketConfig?.local_simulation) return enabledAgents.map(agent => agent.folder);
 
             for (const agentConfig of enabledAgents) {
                 try {
@@ -88,7 +90,7 @@ class DataLoader {
                     if (agentDataDir && agentDataDir.trim() !== '') {
                         folderPath = agentConfig.folder.startsWith(agentDataDir) ? agentConfig.folder : `${agentDataDir}/${agentConfig.folder}`;
                     }
-                    const response = await fetch(`${this.baseDataPath}/${folderPath}/position/position.jsonl`);
+                    const response = await fetch(`${this.baseDataPath}/${folderPath}/position/position.jsonl`, {cache: 'no-store'});
                     if (response.ok) {
                         agents.push(agentConfig.folder);
                         console.log(`Added agent: ${agentConfig.folder}`);
@@ -117,7 +119,7 @@ class DataLoader {
             if (agentDataDir && agentDataDir.trim() !== '') {
                 folderPath = agentName.startsWith(agentDataDir) ? agentName : `${agentDataDir}/${agentName}`;
             }
-            const response = await fetch(`${this.baseDataPath}/${folderPath}/position/position.jsonl`);
+            const response = await fetch(`${this.baseDataPath}/${folderPath}/position/position.jsonl`, {cache: 'no-store'});
             if (!response.ok) throw new Error(`Failed to load positions for ${agentName}`);
 
             const text = await response.text();
@@ -141,6 +143,7 @@ class DataLoader {
 
     // Load all A-share stock prices from merged.jsonl
     async loadAStockPrices() {
+        if (this.getMarketConfig()?.local_simulation && !this.getMarketConfig().price_data_file) return this.priceCache;
         if (Object.keys(this.priceCache).length > 0) {
             return this.priceCache;
         }
@@ -195,8 +198,7 @@ class DataLoader {
                 const name = metaData['2.1. Name'];
                 this.nameCache[symbol] = name;// 存入缓存
 
-                // Support both Daily and 60min keys
-                this.priceCache[symbol] = data['Time Series (Daily)'] || data['Time Series (60min)'];
+                this.priceCache[symbol] = data['Time Series (Daily)'];
             }
 
             console.log(`Loaded prices for ${Object.keys(this.priceCache).length} A-share stocks`);
@@ -214,24 +216,28 @@ class DataLoader {
         }
 
         // Check if current market is a Chinese market (including all variants: cn, zxg, csi300, zz500, gem, sse50, etc.)
-        //const chineseMarkets = ['cn', 'zxg', 'csi300', 'zz500', 'gem', 'sse50', 'cn_zxg', 'cn_hour', 'sse50', 'zxg_17', 'zxg_30', 'etf_30'];
-        const isChinaMarket = this.currentMarket.startsWith('cn') || chineseMarkets.includes(this.currentMarket);
+        const isChinaMarket = this.getMarketConfig()?.local_simulation || this.currentMarket.startsWith('cn') || chineseMarkets.includes(this.currentMarket);
         
         if (isChinaMarket) {
             // Load the lightweight latest snapshot first; fetch full symbol history lazily.
             await this.loadAStockPrices();
             if (this.priceCache[symbol] && Object.keys(this.priceCache[symbol]).length > 1) return this.priceCache[symbol];
-            try {
-                const marketConfig = this.getMarketConfig();
-                const root = marketConfig?.price_data_file?.startsWith('ETFs/') ? 'ETFs/stocks' : 'Astocks/stocks';
-                const response = await fetch(`${this.baseDataPath}/${root}/${encodeURIComponent(symbol)}.json`, { cache: 'no-store' });
-                if (response.ok) {
-                    const payload = await response.json();
-                    const records = payload.records || [];
-                    this.priceCache[symbol] = Object.fromEntries(records.map(row => [row.trade_date || row.date, row]));
-                    if (payload.name) this.nameCache[symbol] = payload.name;
-                }
-            } catch (error) { console.warn(`[loadStockPrice] history unavailable for ${symbol}`, error); }
+            const future = /\.(CFX|SHF|DCE|CZC|INE|GFE)$/i.test(symbol);
+            const preferred = this.getMarketConfig()?.price_data_file?.startsWith('ETFs/') ? 'ETFs' : 'Astocks';
+            const roots = future ? ['Afuture/stocks'] : [preferred + '/stocks', 'ETFs/stocks', 'Astocks/indices', 'USstocks/stocks'];
+            for (const root of new Set(roots)) {
+                const response = await fetch(`${this.baseDataPath}/${root}/${encodeURIComponent(symbol)}.json`, {cache: 'no-store'});
+                if (!response.ok) continue;
+                const payload = await response.json();
+                const records = payload.records || [];
+                const canonical = Object.fromEntries(records.map(row => [
+                    String(row.trade_date || row.date).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3'), row,
+                ]));
+                this.priceCache[symbol] = {...canonical, ...this.priceCache[symbol]};
+                this.nameCache[symbol] = payload.name || symbol;
+                if (payload.contract) this.contractCache[symbol] = payload.contract;
+                break;
+            }
             return this.priceCache[symbol] || null;
         }
 
@@ -246,8 +252,7 @@ class DataLoader {
             }
 
             const data = await response.json();
-            // Support both hourly (60min) and daily data formats
-            this.priceCache[symbol] = data['Time Series (60min)'] || data['Time Series (Daily)'];
+            this.priceCache[symbol] = data['Time Series (Daily)'];
 
             if (!this.priceCache[symbol]) {
                 console.warn(`[loadStockPrice] ❌ ${symbol}: No time series data found`);
@@ -272,57 +277,15 @@ class DataLoader {
             return null;
         }
 
-        // Treat these market ids as Chinese A-share markets as well
-        //const chineseMarkets = ['cn', 'zxg', 'csi300', 'zz500', 'gem', 'sse50', 'cn_zxg', 'cn_hour', 'sse50', 'zxg_17', 'zxg_30', 'etf_30'];
-        const isChinaMarket = this.currentMarket.startsWith('cn') || chineseMarkets.includes(this.currentMarket);
-
-        // Try exact match first (for hourly data like "2025-10-01 10:00:00")
-        if (prices[dateOrTimestamp]) {
-            // Support multiple possible field names, fallback to buy price if necessary
-            const closePrice = prices[dateOrTimestamp]['4. close'] || prices[dateOrTimestamp]['4. sell price'] || prices[dateOrTimestamp]['close'] || prices[dateOrTimestamp]['1. buy price'];
-            return closePrice ? parseFloat(closePrice) : null;
+        const isChinaMarket = this.getMarketConfig()?.local_simulation || this.currentMarket.startsWith('cn') || chineseMarkets.includes(this.currentMarket);
+        const date = dateOrTimestamp.slice(0, 10);
+        let entry = prices[date];
+        if (!entry && isChinaMarket) {
+            const previous = Object.keys(prices).filter(key => key.length === 10 && key < date).sort().pop();
+            entry = prices[previous];
         }
-
-        // For A-shares: Extract date only for daily data matching
-        if (isChinaMarket) {
-            const dateOnly = dateOrTimestamp.split(' ')[0]; // "2025-10-01 10:00:00" -> "2025-10-01"
-
-            // Exact daily match - try multiple field names including buy price as fallback
-            if (prices[dateOnly]) {
-                const closePrice = prices[dateOnly]['4. close'] || prices[dateOnly]['4. sell price'] || prices[dateOnly]['4. sell'] || prices[dateOnly]['close'] || prices[dateOnly]['1. buy price'];
-                if (closePrice) {
-                    return parseFloat(closePrice);
-                }
-            }
-
-            // Try same-day timestamps (hourly keys like '2025-10-01 10:00:00')
-            const datePrefix = dateOnly;
-            const matchingKeys = Object.keys(prices).filter(key => key.startsWith(datePrefix));
-            if (matchingKeys.length > 0) {
-                // Use the last (most recent) timestamp for that date
-                const lastKey = matchingKeys.sort().pop();
-                const closePrice = prices[lastKey]['4. close'] || prices[lastKey]['4. sell price'] || prices[lastKey]['4. sell'] || prices[lastKey]['close'] || prices[lastKey]['1. buy price'];
-                if (closePrice) {
-                    return parseFloat(closePrice);
-                }
-            }
-
-            // FALLBACK: find the most recent previous date available in the price series
-            const allKeys = Object.keys(prices).filter(k => k.length >= 10).sort();
-            // Keep only keys that look like dates (YYYY-MM-DD or YYYY-MM-DD HH:MM:SS)
-            const candidateKeys = allKeys.filter(k => k.slice(0,10) <= dateOnly);
-            if (candidateKeys.length > 0) {
-                const nearest = candidateKeys.sort().pop();
-                const entry = prices[nearest];
-                // Try multiple price field names in order of preference, fallback to buy price if close/sell unavailable
-                const closePrice = entry && (entry['4. close'] || entry['4. sell price'] || entry['4. sell'] || entry['close'] || entry['1. buy price']);
-                if (closePrice) {
-                    return parseFloat(closePrice);
-                }
-            }
-        }
-
-        return null;
+        const price = entry && (entry['4. close'] || entry['4. sell price'] || entry['4. sell'] || entry.close || entry['1. buy price']);
+        return price ? parseFloat(price) : null;
     }
 
     async getTradePrice(symbol, dateOrTimestamp, action) {
@@ -331,13 +294,7 @@ class DataLoader {
             return null;
         }
 
-        // 尝试精确匹配（小时级数据）
-        let dayData = prices[dateOrTimestamp];
-        if (!dayData) {
-            // 对于日级数据，提取日期部分
-            const dateOnly = dateOrTimestamp.split(' ')[0];
-            dayData = prices[dateOnly];
-        }
+        const dayData = prices[dateOrTimestamp.slice(0, 10)];
 
         if (!dayData) {
             return null;
@@ -362,30 +319,25 @@ class DataLoader {
         return price ? parseFloat(price) : null;
     }
 
-    // Calculate total asset value for a position on a given date
+    async valueHolding(symbol, holding, date) {
+        const future = holding && typeof holding === 'object';
+        const quantity = Number(future ? holding.qty : holding);
+        if (!quantity || symbol.startsWith('$') || symbol === 'CASH') return null;
+        const price = date ? await this.getClosingPrice(symbol, date) : null;
+        const contract = this.contractCache[symbol];
+        const units = contract?.trade_unit && contract.quote_unit?.endsWith('/' + contract.trade_unit)
+            ? contract.per_unit : null;
+        const multiplier = Number(contract?.multiplier ?? units);
+        const value = !(price > 0) ? null : future
+            ? (multiplier > 0 ? (price - holding.avg) * quantity * multiplier : null)
+            : quantity * price;
+        return {symbol, quantity, future, price, value, name: this.getStockName(symbol)};
+    }
+
     async calculateAssetValue(position, date) {
-        let totalValue = position.positions.CASH || 0;
-        let partialValue = true; // Track if we got all prices
-
-        // Get all stock symbols (exclude CASH)
-        const symbols = Object.keys(position.positions).filter(s => s !== 'CASH');
-
-        for (const symbol of symbols) {
-            const shares = position.positions[symbol];
-            if (shares > 0) {
-                const price = await this.getClosingPrice(symbol, date);
-                if (price && !isNaN(price)) {
-                    totalValue += shares * price;
-                } else {
-                    console.warn(`Missing or invalid price for ${symbol} on ${date}; using cash-only value`);
-                    partialValue = false;
-                }
-            }
-        }
-
-        // For A-shares: If any stock price is missing, still return the value (at least CASH + prices we got)
-        // This prevents skipping entire dates when some symbols lack pricing
-        return totalValue;
+        const holdings = await Promise.all(Object.entries(position.positions).map(([symbol, holding]) =>
+            this.valueHolding(symbol, holding, date)));
+        return holdings.reduce((equity, row) => equity + (row?.value ?? 0), Number(position.positions.CASH || 0));
     }
 
     // Load complete data for an agent including asset values over time
@@ -402,158 +354,95 @@ class DataLoader {
         let assetHistory = [];
         
         const marketConfig = this.getMarketConfig();
-        const isHourlyConfig = marketConfig && marketConfig.time_granularity === 'hourly';
 
-        if (true) { 
-            // this.currentMarket.startsWith('cn') && !isHourlyConfig
-            // A-SHARES DAILY LOGIC: Handle multiple transactions per day AND fill date gaps
-            // Used only for 'cn' (daily) market, not 'cn_hour'
-
-            // Detect if data is hourly or daily
-            const firstDate = positions[0]?.date || '';
-            const isHourlyData = firstDate.includes(':'); // Has time component
-
-            console.log(`Detected ${isHourlyData ? 'hourly' : 'daily'} data format for ${agentName}`);
-
-            // Group positions by DATE (for hourly data, group by date and take last entry)
-            const positionsByDate = {};
-            positions.forEach(position => {
-                let dateKey;
-                if (isHourlyData) {
-                    // Extract date only: "2025-10-01 10:00:00" -> "2025-10-01"
-                    dateKey = position.date.split(' ')[0];
-                } else {
-                    // Already in date format: "2025-10-01"
-                    dateKey = position.date;
-                }
-
-                // Skip weekends when building position map
-                const d = new Date(dateKey + 'T00:00:00');
-                const dayOfWeek = d.getDay();
-                if (dayOfWeek === 0 || dayOfWeek === 6) {
-                    console.log(`Skipping weekend date ${dateKey} from position data`);
-                    return; // Skip this position (it's a weekend)
-                }
-
-                // Keep the position with the highest ID for each date (most recent)
-                if (!positionsByDate[dateKey] || position.id > positionsByDate[dateKey].id) {
-                    positionsByDate[dateKey] = {
-                        ...position,
-                        dateKey: dateKey,  // Store normalized date for price lookup
-                        originalDate: position.date  // Keep original for reference
-                    };
-                }
-            });
-
-            // Convert to array and sort by date
-            const uniquePositions = Object.values(positionsByDate).sort((a, b) => {
-                return a.dateKey.localeCompare(b.dateKey);
-            });
-
-            console.log(`Reduced from ${positions.length} to ${uniquePositions.length} unique daily positions for ${agentName}`);
-
-            if (uniquePositions.length === 0) {
-                console.warn(`No unique positions for ${agentName}`);
-                return null;
+        const positionsByDate = {};
+        positions.forEach(position => {
+            const dateKey = position.date.slice(0, 10);
+            // Skip weekends when building position map
+            const d = new Date(dateKey + 'T00:00:00');
+            const dayOfWeek = d.getDay();
+            if ((dayOfWeek === 0 || dayOfWeek === 6) && (!marketConfig?.local_simulation || position.this_action)) {
+                console.log(`Skipping weekend date ${dateKey} from position data`);
+                return; // Skip this position (it's a weekend)
             }
 
-            // Get date range
-            const startDate = new Date(uniquePositions[0].dateKey + 'T00:00:00');
-            const endDate = new Date(uniquePositions[uniquePositions.length - 1].dateKey + 'T00:00:00');
+            // Keep the position with the highest ID for each date (most recent)
+            if (!positionsByDate[dateKey] || position.id > positionsByDate[dateKey].id) {
+                positionsByDate[dateKey] = {
+                    ...position,
+                    dateKey: dateKey,  // Store normalized date for price lookup
+                    originalDate: position.date  // Keep original for reference
+                };
+            }
+        });
 
-            // Create a map of positions by date for quick lookup
-            const positionMap = {};
-            uniquePositions.forEach(pos => {
-                positionMap[pos.dateKey] = pos;
-            });
+        // Convert to array and sort by date
+        const uniquePositions = Object.values(positionsByDate).sort((a, b) => {
+            return a.dateKey.localeCompare(b.dateKey);
+        });
 
-            // Fill all dates in range (skip weekends)
-            let currentPosition = null;
-            for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
-                // Extract date string in local timezone (avoid UTC conversion issues)
-                const year = d.getFullYear();
-                const month = String(d.getMonth() + 1).padStart(2, '0');
-                const day = String(d.getDate()).padStart(2, '0');
-                const dateStr = `${year}-${month}-${day}`;
-                const dayOfWeek = d.getDay();
+        console.log(`Reduced from ${positions.length} to ${uniquePositions.length} unique daily positions for ${agentName}`);
 
-                // Skip weekends (Saturday = 6, Sunday = 0)
-                if (dayOfWeek === 0 || dayOfWeek === 6) {
-                    console.log(`Skipping weekend in gap-fill loop: ${dateStr} (day ${dayOfWeek})`);
-                    continue;
-                }
+        if (uniquePositions.length === 0) {
+            console.warn(`No unique positions for ${agentName}`);
+            return null;
+        }
 
-                // Use position for this date if exists, otherwise use last known position
-                if (positionMap[dateStr]) {
-                    currentPosition = positionMap[dateStr];
-                    console.log(`[${agentName}] Date ${dateStr}: Updated currentPosition (id=${currentPosition.id})`);
-                } else {
-                    console.log(`[${agentName}] Date ${dateStr}: Using previous currentPosition (id=${currentPosition?.id})`);
-                }
+        // Get date range
+        const startDate = new Date(uniquePositions[0].dateKey + 'T00:00:00');
+        const endDate = new Date(uniquePositions[uniquePositions.length - 1].dateKey + 'T00:00:00');
 
-                // Skip if we don't have any position yet
-                if (!currentPosition) {
-                    console.log(`[${agentName}] Date ${dateStr}: No position available, skipping`);
-                    continue;
-                }
+        // Create a map of positions by date for quick lookup
+        const positionMap = {};
+        uniquePositions.forEach(pos => {
+            positionMap[pos.dateKey] = pos;
+        });
 
-                // Calculate asset value using current iteration date for price lookup
-                const assetValue = await this.calculateAssetValue(currentPosition, dateStr);
-                console.log(`[${agentName}] Date ${dateStr}: assetValue = ${assetValue}`);
+        // Fill all dates in range (skip weekends)
+        let currentPosition = null;
+        for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+            // Extract date string in local timezone (avoid UTC conversion issues)
+            const year = d.getFullYear();
+            const month = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            const dateStr = `${year}-${month}-${day}`;
+            const dayOfWeek = d.getDay();
 
-                if (assetValue === null || isNaN(assetValue)) {
-                    console.warn(`Skipping date ${dateStr} for ${agentName} due to missing price data`);
-                    continue;
-                }
-
-                assetHistory.push({
-                    date: dateStr,
-                    value: assetValue,
-                    id: currentPosition.id,
-                    action: positionMap[dateStr]?.this_action || null  // Only show action if position changed
-                });
+            // Skip weekends (Saturday = 6, Sunday = 0)
+            if ((dayOfWeek === 0 || dayOfWeek === 6) && (!marketConfig?.local_simulation || !positionMap[dateStr])) {
+                console.log(`Skipping weekend in gap-fill loop: ${dateStr} (day ${dayOfWeek})`);
+                continue;
             }
 
-        } else {
-            // US STOCKS OR CN HOURLY LOGIC: Keep timestamps, do not flatten to daily
-            console.log(`Using fine-grained timestamp logic for ${this.currentMarket} (hourly/raw mode)`);
-
-            // Group positions by timestamp and take only the last position for each timestamp
-            const positionsByTimestamp = {};
-            positions.forEach(position => {
-                const timestamp = position.date;
-                if (!positionsByTimestamp[timestamp] || position.id > positionsByTimestamp[timestamp].id) {
-                    positionsByTimestamp[timestamp] = position;
-                }
-            });
-
-            // Convert to array and sort by timestamp
-            const uniquePositions = Object.values(positionsByTimestamp).sort((a, b) => {
-                if (a.date !== b.date) {
-                    return a.date.localeCompare(b.date);
-                }
-                return a.id - b.id;
-            });
-
-            console.log(`Reduced from ${positions.length} to ${uniquePositions.length} unique positions for ${agentName}`);
-
-            for (const position of uniquePositions) {
-                const timestamp = position.date;
-                const assetValue = await this.calculateAssetValue(position, timestamp);
-                
-                // For CN Hourly, we might have missing prices if timestamp doesn't align perfectly
-                if (assetValue === null) {
-                     console.warn(`Skipping timestamp ${timestamp} for ${agentName} due to missing price`);
-                     continue;
-                }
-
-                assetHistory.push({
-                    date: timestamp,
-                    value: assetValue,
-                    id: position.id,
-                    action: position.this_action || null
-                });
+            // Use position for this date if exists, otherwise use last known position
+            if (positionMap[dateStr]) {
+                currentPosition = positionMap[dateStr];
+                console.log(`[${agentName}] Date ${dateStr}: Updated currentPosition (id=${currentPosition.id})`);
+            } else {
+                console.log(`[${agentName}] Date ${dateStr}: Using previous currentPosition (id=${currentPosition?.id})`);
             }
+
+            // Skip if we don't have any position yet
+            if (!currentPosition) {
+                console.log(`[${agentName}] Date ${dateStr}: No position available, skipping`);
+                continue;
+            }
+
+            // Calculate asset value using current iteration date for price lookup
+            const assetValue = await this.calculateAssetValue(currentPosition, dateStr);
+            console.log(`[${agentName}] Date ${dateStr}: assetValue = ${assetValue}`);
+
+            if (assetValue === null || isNaN(assetValue)) {
+                console.warn(`Skipping date ${dateStr} for ${agentName} due to missing price data`);
+                continue;
+            }
+
+            assetHistory.push({
+                date: dateStr,
+                value: assetValue,
+                id: currentPosition.id,
+                action: positionMap[dateStr]?.this_action || null  // Only show action if position changed
+            });
         }
 
         // Check if we have enough valid data
@@ -590,7 +479,6 @@ class DataLoader {
     async loadBenchmarkData() {
         // Determine which benchmark to load based on market type
         // Treat a set of front-end market IDs as CN (A-shares) markets
-        // const chineseMarkets = ['cn', 'zxg', 'csi300', 'zz500', 'gem', 'sse50', 'cn_zxg', 'cn_hour'];
 
         if (this.currentMarket === 'us') {
             // For US markets, return null (QQQ loading not implemented)
@@ -604,34 +492,14 @@ class DataLoader {
         return null;
     }
 
-    // Aggregate hourly time series data to daily (take end-of-day close price)
-    aggregateHourlyToDaily(hourlyTimeSeries) {
-        const dailyData = {};
-        const dates = Object.keys(hourlyTimeSeries).sort();
-        
-        for (const timestamp of dates) {
-            const dateOnly = timestamp.split(' ')[0]; // Extract date part
-            const hour = timestamp.split(' ')[1]?.split(':')[0]; // Extract hour
-            
-            // Keep the last (end of day) price for each date
-            // Assuming market closes at 15:00 (3 PM)
-            if (!dailyData[dateOnly] || hour === '15') {
-                dailyData[dateOnly] = hourlyTimeSeries[timestamp];
-            }
-        }
-        
-        console.log(`Aggregated ${dates.length} hourly data points to ${Object.keys(dailyData).length} daily data points`);
-        return dailyData;
-    }
-
     // Load SSE 50 Index data for A-shares
     async loadSSE50Data() {
         try {
             console.log('Loading SSE 50 Index data...');
 
-            // Always use daily SSE 50 data, even in hourly mode
             const marketConfig = this.getMarketConfig();
             const benchmarkFile = marketConfig ? marketConfig.benchmark_file : null;
+            if (marketConfig?.local_simulation && !benchmarkFile) return null;
 
             // Try the configured benchmark file first, then fall back to common filenames
             const candidates = [];
@@ -669,33 +537,16 @@ class DataLoader {
 
             const data = await response.json();
 
-            // Robustly find the time series key (handle placeholders like '{freq}')
-            let timeSeries = data['Time Series (Daily)'] || data['Time Series (60min)'];
-            let usedTimeSeriesKey = null;
-            if (!timeSeries) {
-                for (const k of Object.keys(data)) {
-                    if (k.toLowerCase().includes('time series')) {
-                        timeSeries = data[k];
-                        usedTimeSeriesKey = k;
-                        break;
-                    }
-                }
-            } else {
-                usedTimeSeriesKey = timeSeries === data['Time Series (Daily)'] ? 'Time Series (Daily)' : 'Time Series (60min)';
-            }
+            const timeSeries = data['Time Series (Daily)'] || data['Time Series ({freq})'];
 
             if (!timeSeries) {
                 console.warn('SSE 50 Index data not found (no Time Series key) in', foundFile);
                 return null;
             }
 
-            console.log('Using benchmark time series key:', usedTimeSeriesKey || '(default)');
-
             const benchmarkName = marketConfig ? marketConfig.benchmark_display_name : 'SSE 50';
             
-            // For hourly mode, we need to expand daily benchmark to match hourly agent timestamps
-            const isHourlyMode = this.currentMarket === 'cn_hour';
-            return this.createBenchmarkAssetHistory(benchmarkName, timeSeries, 'CNY', isHourlyMode);
+            return this.createBenchmarkAssetHistory(benchmarkName, timeSeries, 'CNY');
         } catch (error) {
             console.error('Error loading SSE 50 data:', error);
             return null;
@@ -703,7 +554,7 @@ class DataLoader {
     }
 
     // Create benchmark asset history from time series data
-    createBenchmarkAssetHistory(name, timeSeries, currency, expandToHourly = false) {
+    createBenchmarkAssetHistory(name, timeSeries, currency) {
         try {
             // Convert to asset history format
             const assetHistory = [];
@@ -724,9 +575,6 @@ class DataLoader {
             // Find the earliest start date and latest end date across all agents
             let startDate = null;
             let endDate = null;
-            // Collect all agent timestamps for hourly expansion
-            const allAgentTimestamps = new Set();
-            
             if (agentNames.length > 0) {
                 agentNames.forEach(agentName => {
                     const agent = this.agentData[agentName];
@@ -739,11 +587,6 @@ class DataLoader {
                         }
                         if (!endDate || agentEndDate > endDate) {
                             endDate = agentEndDate;
-                        }
-                        
-                        // Collect all timestamps if we need to expand
-                        if (expandToHourly) {
-                            agent.assetHistory.forEach(h => allAgentTimestamps.add(h.date));
                         }
                     }
                 });
@@ -761,33 +604,12 @@ class DataLoader {
                 }
             }
 
-            // If expanding to hourly, use agent timestamps; otherwise use benchmark dates
-            const timestampsToUse = expandToHourly ? 
-                Array.from(allAgentTimestamps).sort() : 
-                dates;
-
-            // Determine if benchmark data is hourly (has time component)
-            const isHourlyBenchmark = dates.length > 0 && dates[0].includes(':');
-            console.log(`Benchmark data type: ${isHourlyBenchmark ? 'Hourly' : 'Daily'}, expandToHourly: ${expandToHourly}`);
-
-            for (const timestamp of timestampsToUse) {
+            for (const timestamp of dates) {
                 // Skip if outside agent date range
                 if (startDate && timestamp < startDate) continue;
                 if (endDate && timestamp > endDate) continue;
 
-                // Find the benchmark price
-                let price;
-                if (isHourlyBenchmark && !expandToHourly) {
-                    // Hourly benchmark data (like QQQ 60min), use exact timestamp
-                    price = priceMap[timestamp];
-                } else if (expandToHourly) {
-                    // Daily benchmark data expanded to hourly timestamps, use date part
-                    const dateOnly = timestamp.split(' ')[0];
-                    price = priceMap[dateOnly];
-                } else {
-                    // Daily benchmark data with daily timestamps
-                    price = priceMap[timestamp];
-                }
+                const price = priceMap[timestamp];
                 
                 if (!price) {
                     // console.warn(`No price found for ${timestamp}`);

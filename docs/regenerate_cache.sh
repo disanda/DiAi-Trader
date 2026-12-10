@@ -32,7 +32,7 @@ echo ""
 
 # Run the cache generation script
 echo "Running cache generation script..."
-$PYTHON scripts/precompute_frontend_cache.py
+$PYTHON docs/precompute_frontend_cache.py
 
 echo ""
 echo "========================================"
@@ -40,8 +40,7 @@ echo "Cache regeneration complete!"
 echo "========================================"
 echo ""
 echo "Generated files:"
-echo "  - docs/data/us_cache.json"
-echo "  - docs/data/cn_cache.json"
+ls docs/data/*_cache.json
 echo ""
 echo "These files will be automatically used by the frontend for faster loading."
 echo "Commit these files to your repository for GitHub Pages deployment."

@@ -7,7 +7,7 @@ The AI-Trader frontend uses a unified YAML configuration file (`config.yaml`) to
 ## Configuration File Location
 
 ```
-docs/config.yaml
+configs/display/config.yaml
 ```
 
 ## Adding a New Agent
@@ -120,7 +120,6 @@ ui:
   initial_value: 10000           # Starting cash for all agents
   max_recent_trades: 20          # Number of trades shown in portfolio
   date_formats:
-    hourly: "MM/DD HH:mm"
     daily: "YYYY-MM-DD"
 ```
 
@@ -250,7 +249,7 @@ Update the `color` field with a new hex code:
 
 1. Ensure `config.yaml` is valid YAML syntax
 2. Check browser console for YAML parsing errors
-3. Verify the config.yaml file is in the `docs/` directory
+3. Run `python docs/bs_server.py` from the project root. For static hosting, copy `configs/display/config.yaml` to `config.yaml` in the published site root.
 
 ## Best Practices
 

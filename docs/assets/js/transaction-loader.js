@@ -39,7 +39,7 @@ class TransactionLoader {
 
     //         console.log(`[TransactionLoader] Loading transactions from: ${positionPath}`);
 
-    //         const response = await fetch(positionPath);
+    //         const response = await fetch(positionPath, {cache: 'no-store'});
     //         if (!response.ok) {
     //             console.warn(`[TransactionLoader] Failed to fetch ${positionPath}: ${response.status}`);
     //             return [];
@@ -104,7 +104,7 @@ class TransactionLoader {
 
             console.log(`[TransactionLoader] Loading transactions from: ${positionPath}`);
 
-            const response = await fetch(positionPath);
+            const response = await fetch(positionPath, {cache: 'no-store'});
             if (!response.ok) {
                 console.warn(`[TransactionLoader] Failed to fetch ${positionPath}: ${response.status}`);
                 return [];
@@ -133,12 +133,13 @@ class TransactionLoader {
                         amount: data.this_action.amount,
                         positions: data.positions,
                         cash: data.CASH || 0,
-                        price: null  // To be filled
+                        side: data.this_action.side,
+                        price: data.this_action.fill_price ?? null
                     };
 
                     // 新增：使用 getTradePrice 获取区分的价格
                     try {
-                        transaction.price = await window.dataLoader.getTradePrice(
+                        transaction.price ??= await window.dataLoader.getTradePrice(
                             transaction.symbol,
                             transaction.date,
                             transaction.action
@@ -280,15 +281,8 @@ class TransactionLoader {
         return `${sign}${value.toFixed(2)}%`;
     }
 
-    // Format date/time
     formatDateTime(dateStr) {
-        const date = new Date(dateStr);
-        return date.toLocaleString('zh-CN', {
-            month: 'short',
-            day: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit'
-        });
+        return String(dateStr).slice(0, 10);
     }
 
     // Get action icon

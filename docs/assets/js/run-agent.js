@@ -8,7 +8,7 @@ class AgentManager {
     constructor() {
         this.config = null;
         // 后端（项目根目录）视角的相对路径
-        this.configPathForBackend = 'configs/astock_config_day.json';
+        this.configPathForBackend = 'configs/trading/config.json';
         this.isRunning = false;
         this.init();
     }
@@ -51,7 +51,6 @@ class AgentManager {
                 model_data_path: './data/agent_data_astock/ZSG_17_day',
                 Ashare_data_path: './data/Astocks',
                 Ashare_symbols: 'ZSG_17',
-                BAR_MODE: 'daily'
             }
         };
     }
@@ -412,13 +411,6 @@ class AgentManager {
                     <label>Ashare_symbols（股票组名）</label>
                     <input type="text" class="form-input" name="Ashare_symbols" value="${lc.Ashare_symbols || ''}">
                 </div>
-                <div class="form-group">
-                    <label>BAR_MODE</label>
-                    <select class="form-input" name="BAR_MODE">
-                        <option ${lc.BAR_MODE === 'daily'  ? 'selected' : ''}>daily</option>
-                        <option ${lc.BAR_MODE === 'hourly' ? 'selected' : ''}>hourly</option>
-                    </select>
-                </div>
             </div>
 
             <div class="modal-actions">
@@ -443,7 +435,6 @@ class AgentManager {
             model_data_path:  get('model_data_path'),
             Ashare_data_path: get('Ashare_data_path'),
             Ashare_symbols:   get('Ashare_symbols'),
-            BAR_MODE:         get('BAR_MODE')
         };
         this.showSuccess('✓ 运行规则已更新（请点击「💾 保存配置」写入磁盘）');
         modal.remove();

@@ -33,6 +33,16 @@ class ConfigLoader {
         }
     }
 
+    async refreshSimulationAccounts() {
+        try {
+            const response = await fetch('simulation-accounts', {cache: 'no-store'});
+            const payload = response.ok ? await response.json() : {};
+            this.simulationMarkets = Object.fromEntries((payload.groups || []).map(group => [group.id, group]));
+        } catch {
+            this.simulationMarkets = {};
+        }
+    }
+
     // Get all enabled agents for a specific market (or legacy global list)
     getEnabledAgents(marketId = null) {
         // If market ID provided, use market-specific agents
@@ -142,7 +152,6 @@ class ConfigLoader {
                 initial_value: 10000,
                 max_recent_trades: 20,
                 date_formats: {
-                    hourly: 'MM/DD HH:mm',
                     daily: 'YYYY-MM-DD'
                 }
             };
@@ -181,7 +190,7 @@ class ConfigLoader {
         if (!this.config || !this.config.markets) {
             return null;
         }
-        return this.config.markets[marketId];
+        return this.simulationMarkets?.[marketId] || this.config.markets[marketId];
     }
 
     // Get all enabled markets
@@ -189,13 +198,21 @@ class ConfigLoader {
         if (!this.config || !this.config.markets) {
             return {};
         }
-        const enabledMarkets = {};
+        const enabledMarkets = {...this.simulationMarkets};
         for (const [key, market] of Object.entries(this.config.markets)) {
             if (market.enabled !== false) {
                 enabledMarkets[key] = market;
             }
         }
         return enabledMarkets;
+    }
+
+    populateMarketSelector(select, current) {
+        const entries = Object.entries(this.getEnabledMarkets());
+        select.replaceChildren(...entries.map(([key, market]) => new Option(market.name || key, key)));
+        if (entries.some(([key]) => key === current)) select.value = current;
+        if (!entries.length) select.append(new Option('暂无已启用市场', ''));
+        return select.value;
     }
 }
 

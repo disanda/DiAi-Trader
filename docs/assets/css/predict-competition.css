@@ -1,0 +1,279 @@
+.competition-page {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.competition-page > .page-header {
+    flex: none;
+}
+
+.competition-layout {
+    display: grid;
+    flex: 1 1 auto;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    gap: var(--spacing-12);
+}
+
+.competition-layout > * + * {
+    margin-top: 0;
+}
+
+.pc-browser {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-12);
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.pc-browser > section {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    min-height: 0;
+}
+
+.pc-browser .section-bar {
+    gap: var(--spacing-4) var(--spacing-12);
+    margin-bottom: var(--spacing-4);
+}
+
+.pc-periods {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-8);
+}
+
+.pc-periods button {
+    padding-inline: var(--spacing-8);
+    white-space: nowrap;
+}
+
+.pc-periods [aria-pressed="true"] {
+    background: var(--color-hot-pink);
+    color: var(--color-black);
+    text-decoration: none;
+}
+
+.pc-ranking-note {
+    margin-block: 0 var(--spacing-4);
+    color: #454545;
+}
+
+.pc-ranking-table {
+    max-height: min(26dvh, 240px);
+}
+
+.pc-overview-table {
+    max-height: min(38dvh, 320px);
+}
+
+.pc-ranking-table, .pc-overview-table {
+    min-height: 0;
+    overscroll-behavior: contain;
+}
+
+.pc-ranking-table table, .pc-overview-table table {
+    table-layout: fixed;
+}
+
+.pc-ranking-table thead th:first-child {
+    width: 32%;
+}
+
+.pc-overview-table thead th:first-child {
+    width: 27%;
+}
+
+.pc-overview-table thead th:nth-child(2) {
+    width: 21%;
+}
+
+.pc-browser thead .numeric {
+    white-space: normal;
+}
+
+.pc-browser tbody .link-button {
+    padding-block: 0;
+}
+
+.pc-browser tbody tr:has(button[aria-pressed="true"]) > th {
+    border-inline-start: 3px solid var(--color-black);
+    background: var(--surface-highlight);
+}
+
+.pc-browser tbody small,
+.pc-detail-body small {
+    display: block;
+    color: #454545;
+    font-size: 12px;
+    font-weight: 400;
+}
+
+.pc-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--spacing-8);
+    margin-block: var(--spacing-4) var(--spacing-8);
+}
+
+.pc-filters label {
+    display: grid;
+    min-width: 0;
+    gap: 2px;
+    font-size: var(--text-label);
+}
+
+.pc-filters select {
+    width: 100%;
+    padding-inline: var(--spacing-4);
+}
+
+.pc-detail-pane {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.pc-detail-bar {
+    flex: none;
+    border-bottom: var(--rule);
+    padding-bottom: var(--spacing-8);
+}
+
+.pc-detail-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    overflow-anchor: none;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    padding-inline-end: var(--spacing-4);
+    outline-offset: -2px;
+}
+
+.pc-detail-body h3 {
+    margin-bottom: var(--spacing-4);
+}
+
+.pc-detail-metrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: var(--rule);
+    border-left: var(--rule);
+    margin-block: var(--spacing-8) var(--spacing-12);
+}
+
+.pc-detail-metrics > div {
+    min-width: 0;
+    padding: var(--spacing-4) var(--spacing-8);
+    border-right: var(--rule);
+    border-bottom: var(--rule);
+}
+
+.pc-detail-metrics dt {
+    font-size: var(--text-label);
+}
+
+.pc-detail-metrics dd {
+    margin: 0;
+    font-weight: 700;
+}
+
+.pc-prices caption {
+    margin-bottom: var(--spacing-4);
+    text-align: left;
+    font-weight: 700;
+}
+
+.pc-prices .numeric {
+    white-space: normal;
+}
+
+.pc-report-section {
+    margin-top: var(--spacing-12);
+    padding-top: var(--spacing-8);
+    border-top: var(--rule);
+}
+
+.pc-report-section h4 {
+    margin-bottom: var(--spacing-4);
+}
+
+.pc-report-section :is(p, li) {
+    white-space: pre-wrap;
+}
+
+.pc-report-section ul {
+    padding-inline-start: var(--spacing-24);
+}
+
+@media (min-width: 1000px) and (min-height: 520px) {
+    .competition-layout {
+        gap: var(--spacing-24);
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    }
+
+    .pc-browser {
+        scrollbar-gutter: auto;
+    }
+
+    .pc-browser > section {
+        flex: 0 1 auto;
+    }
+
+    .pc-browser > .pc-ranking {
+        max-height: min(44%, 328px);
+    }
+
+    .pc-browser > section > :not(.table-viewport) {
+        flex: none;
+    }
+
+    .pc-ranking-table, .pc-overview-table {
+        flex: 0 1 auto;
+        min-height: 50px;
+        max-height: none;
+    }
+
+    .pc-detail-back {
+        display: none;
+    }
+}
+
+@media (width < 1000px), (height < 520px) {
+    .competition-layout[data-view="browse"] .pc-detail-pane,
+    .competition-layout[data-view="detail"] .pc-browser {
+        display: none;
+    }
+
+    .pc-ranking-table, .pc-overview-table {
+        overscroll-behavior-y: auto;
+    }
+}
+
+@media (max-width: 560px) {
+    .pc-browser .rule-block, .pc-detail-pane {
+        padding: var(--spacing-8);
+    }
+
+    .pc-browser h2, .pc-detail-bar h2 {
+        font-size: 20px;
+    }
+
+    .pc-browser :is(th, td), .pc-prices :is(th, td) {
+        padding-inline: var(--spacing-4);
+        font-size: 13px;
+    }
+
+    .pc-overview-table thead th:nth-child(2) {
+        width: 24%;
+    }
+}
+
+@media (max-height: 240px) {
+    .competition-page, .pc-detail-pane {
+        overflow: visible;
+    }
+}

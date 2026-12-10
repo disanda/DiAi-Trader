@@ -1,585 +1,257 @@
-// Portfolio Analysis Page
-// Detailed view of individual agent portfolios
-
 const dataLoader = new DataLoader();
-let allAgentsData = {};
-let currentAgent = null;
-let allocationChart = null;
+const marketSelect = document.getElementById('marketSelector');
+const agentSelect = document.getElementById('agentSelect');
+const status = document.getElementById('loadingOverlay');
+const holdingsBody = document.getElementById('holdingsTableBody');
+const allocationMessage = document.getElementById('allocationMessage');
+const allocationContainer = document.getElementById('allocationChartContainer');
+const journal = document.getElementById('tradingLog');
+const journalContent = document.getElementById('tradingLogContent');
 
-// 改进：使用 marked.js 实现完整 Markdown 渲染
-function renderMarkdown(text) {
-    if (!text) return '<p>无日志内容</p>';
-    
-    if (typeof marked === 'undefined') {
-        console.warn('marked.js 未加载，使用纯文本 fallback');
-        return `<p>${text.replace(/\n/g, '<br>')}</p>`;  // Fallback 如果库未加载
-    }
-    
-    // 配置 marked.js（可选：启用 GFM，支持表格、任务列表等）
-    marked.setOptions({
-        gfm: true,         // 启用 GitHub Flavored Markdown
-        breaks: true,      // \n 转换为 <br>
-        headerIds: false,  // 不自动添加 id 到标题
-        silent: true       // 忽略解析错误
-    });
-    
-    return marked.parse(text);
+let agents = {};
+let allocationChart;
+let currentAgent = null;
+let portfolioVersion = 0;
+let journalRequest;
+
+const escapeHtml = value => String(value ?? '').replace(/[&<>'"]/g, char => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', "'":'&#39;', '"':'&quot;'}[char]));
+const numeric = value => value != null && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
+const currency = value => numeric(value) == null ? '—' : dataLoader.formatCurrency(Number(value));
+
+function setStatus(message = '', error = false) {
+    status.textContent = message;
+    status.classList.toggle('error', error);
 }
 
-// 新增：加载和渲染 journals 函数
-async function loadAgentJournals(agentName) {
-    const timeline = document.getElementById('tradingLogContent');  // 修改为 trading-log-content 的 id
-    if (!timeline) return;
-
-    timeline.innerHTML = '<p style="color: var(--text-muted);">加载中...</p>';
+async function loadMarket() {
+    const target = marketSelect.value;
+    const selectedAgent = agentSelect.value;
+    const refreshButton = document.getElementById('refreshSimulations');
+    refreshButton.disabled = true;
+    marketSelect.disabled = true;
+    agentSelect.disabled = true;
+    currentAgent = null;
+    portfolioVersion++;
+    setStatus('正在加载持仓数据…');
+    updateMetrics();
+    resetJournal('请选择一个智能体。');
+    renderHoldings([], null, '正在加载持仓…');
+    renderAllocation([], '正在加载持仓…');
 
     try {
-        const data = allAgentsData[agentName];
-        if (!data || !data.positions) {
-            timeline.innerHTML = '<p style="color: var(--text-muted);">无可用日志</p>';
+        await dataLoader.initialize();
+        await window.configLoader.refreshSimulationAccounts();
+        if (!window.configLoader.populateMarketSelector(marketSelect, target)) {
+            throw new Error('没有启用的市场配置');
+        }
+        dataLoader.setMarket(marketSelect.value);
+        const market = dataLoader.getMarketConfig();
+        const data = await dataLoader.loadAllAgentsData();
+        agents = Object.fromEntries(Object.entries(data).filter(([name]) =>
+            name !== market?.benchmark_display_name && name !== market?.benchmark_name && name !== 'SSE 50'));
+        const names = Object.keys(agents);
+        agentSelect.replaceChildren(...names.map(name => new Option(dataLoader.getAgentDisplayName(name), name)));
+        if (!names.length) {
+            agentSelect.append(new Option('暂无智能体', ''));
+            renderHoldings([], null);
+            renderAllocation([]);
+            setStatus('当前市场暂无智能体持仓数据。');
             return;
         }
+        if (names.includes(selectedAgent)) agentSelect.value = selectedAgent;
+        agentSelect.disabled = false;
+        await loadPortfolio(agentSelect.value);
+    } catch (error) {
+        agentSelect.replaceChildren(new Option('数据加载失败', ''));
+        renderHoldings([], null, '无法读取持仓。');
+        renderAllocation([], '无法读取持仓。');
+        setStatus(`无法加载持仓数据：${error.message}。刷新页面可重试。`, true);
+    } finally {
+        refreshButton.disabled = false;
+        marketSelect.disabled = !marketSelect.value;
+    }
+}
 
-        // 从 positions 获取日期列表（假设每个 date 对应一个 journal），逆序（最近先）
-        // 使用 Set 去重，避免同一日期的多条记录导致重复显示
-        const allDates = [...new Set(
-            data.positions
-                .map(p => p.date)
-                .filter(date => date)  // 过滤无效 date
-        )]
-            .sort((a, b) => new Date(b) - new Date(a));  // 降序
+async function loadPortfolio(name) {
+    currentAgent = name;
+    const version = ++portfolioVersion;
+    const data = agents[name];
+    const holdings = dataLoader.getCurrentHoldings(name);
+    updateMetrics(data, holdings);
+    resetJournal('正在读取交易日志…');
+    if (journal.open) loadJournal(name);
+    setStatus('正在读取持仓明细…');
+    renderHoldings([], null, '正在读取持仓明细…');
+    renderAllocation([], '正在读取持仓明细…');
 
-        timeline.innerHTML = '';  // 清空
+    try {
+        const date = data.assetHistory.at(-1)?.date;
+        const rows = (await Promise.all(Object.entries(holdings ?? {}).map(([symbol, holding]) =>
+            dataLoader.valueHolding(symbol, holding, date)))).filter(Boolean);
+        if (version !== portfolioVersion) return;
+        const cash = numeric(holdings?.CASH);
+        if (cash > 0) rows.push({symbol: '现金', value: cash});
+        rows.sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
+        renderHoldings(rows, data.currentValue);
+        renderAllocation(rows.filter(row => !row.future));
+        setStatus();
+    } catch (error) {
+        if (version !== portfolioVersion) return;
+        renderHoldings([], null, '无法读取持仓明细。');
+        renderAllocation([], '无法读取持仓明细。');
+        setStatus(`无法读取持仓明细：${error.message}`, true);
+    }
+}
 
-        if (allDates.length === 0) {
-            timeline.innerHTML = '<p style="color: var(--text-muted);">无交易日志</p>';
-            return;
-        }
+function updateMetrics(data, holdings) {
+    document.getElementById('totalAsset').textContent = currency(data?.currentValue);
+    const totalReturn = document.getElementById('totalReturn');
+    const result = numeric(data?.return);
+    totalReturn.textContent = result == null ? '—' : dataLoader.formatPercent(result);
+    totalReturn.className = result > 0 ? 'positive' : result < 0 ? 'negative' : '';
+    document.getElementById('cashPosition').textContent = currency(holdings?.CASH);
+    const margin = Number(holdings?.$margin ?? 0);
+    document.getElementById('frozenMargin').textContent = holdings ? currency(margin) : '—';
+    document.getElementById('availableCash').textContent = holdings ? currency(Number(holdings.CASH) - margin) : '—';
+    const trades = (data?.positions ?? []).filter(row => row.this_action?.symbol && row.this_action.amount > 0);
+    document.getElementById('totalTrades').textContent = data ? trades.length : '—';
+    document.getElementById('portfolioTrades').innerHTML = trades.slice(-10).reverse().map(row => {
+        const trade = row.this_action;
+        const action = {buy: '买入', sell: '卖出', futures_open: trade.side === 'short' ? '开空' : '开多',
+            futures_close: trade.side === 'short' ? '平空' : '平多'}[trade.action] ?? trade.action;
+        return `<li>${escapeHtml(row.date)} · ${escapeHtml(action)} ${escapeHtml(trade.symbol)} × ${escapeHtml(trade.amount)}
+            ${trade.action.startsWith('futures_') ? '手' : '股'} · ${currency(trade.fill_price)}</li>`;
+    }).join('') || '<li>暂无成交。</li>';
+}
 
-        // 对于每个日期，fetch journal 文件
-        // 不限制数量，加载所有存在的日志文件
-        let loadedCount = 0;
-        for (const date of allDates) {
-            // 转换 date 到 YYYYMMDD（e.g., "2025-02-05" -> "20250205"）
-            const dateOnly = date.split(' ')[0];  // 忽略时间部分，例如 "2025-02-05"
-            const ymd = dateOnly.replace(/-/g, '');  // 移除 "-"，得到 "20250205"
-            
-            // agentName 已包含完整路径，例如 "agent_data_astock/sse_50_day/glm-4.5-air"
-            const journalPath = `${dataLoader.baseDataPath}/${agentName}/daily_journals/journal_${ymd}.md`;
+function renderHoldings(rows, total, message = '暂无持仓。') {
+    holdingsBody.innerHTML = rows.length ? rows.map(row => {
+        const label = escapeHtml(row.symbol);
+        const name = row.name && row.name !== row.symbol ? `<br><small>${escapeHtml(row.name)}</small>` : '';
+        const weight = !row.future && Number.isFinite(row.value) && total > 0 ? (row.value / total * 100).toFixed(2) + '%' : '—';
+        return `<tr><th scope="row">${label}${name}</th>
+            <td class="numeric">${row.future ? (row.quantity < 0 ? '空 ' : '多 ') + Math.abs(row.quantity) + ' 手' : escapeHtml(row.quantity ?? '—')}</td><td class="numeric">${currency(row.price)}</td>
+            <td class="numeric">${currency(row.value)}</td><td class="numeric">${weight}</td></tr>`;
+    }).join('') : `<tr><td colspan="5">${message}</td></tr>`;
+}
 
-            try {
-                const response = await fetch(journalPath);
-                if (!response.ok) {
-                    // 不存在的日志文件，静默跳过
-                    continue;
-                }
+function renderAllocation(rows, message = '当前持仓暂无可估值数据。') {
+    allocationChart?.destroy();
+    allocationChart = null;
+    const valued = rows.filter(row => row.value > 0);
+    const series = valued.slice(0, 10);
+    const others = valued.slice(10).reduce((sum, row) => sum + row.value, 0);
+    if (others > 0) series.push({symbol: '其他', value: others});
 
-                const mdText = await response.text();
-                const renderedContent = renderMarkdown(mdText);
+    allocationContainer.hidden = !series.length || !window.Chart;
+    allocationMessage.hidden = !allocationContainer.hidden && valued.length === rows.length;
+    allocationMessage.classList.toggle('error', Boolean(series.length && !window.Chart));
+    allocationMessage.textContent = !series.length ? message : !window.Chart ? '图表组件加载失败，可刷新页面重试。'
+        : '部分标的缺少行情。占比按可估值的持仓和现金计算。';
+    if (allocationContainer.hidden) return;
 
-                // 渲染可折叠项（accordion 风格）
-                const journalItem = document.createElement('div');
-                journalItem.className = 'journal-item';
-                journalItem.innerHTML = `
-                    <div class="journal-header" style="cursor: pointer; padding: 10px; background: #1a2238; border-radius: 4px; margin-bottom: 5px;">
-                        <span style="font-weight: bold;">${date}</span>
-                        <span style="float: right;">▼</span>
-                    </div>
-                    <div class="journal-content" style="display: none; padding: 10px; background: #0f172a; border-radius: 4px;">
-                        ${renderedContent}
-                    </div>
-                `;
-                timeline.appendChild(journalItem);
-                loadedCount++;
-            } catch (error) {
-                // 加载失败，静默跳过
+    const total = series.reduce((sum, row) => sum + row.value, 0);
+    const shares = series.map(row => row.value / total * 100);
+    allocationContainer.style.setProperty('--allocation-rows', series.length);
+    allocationChart = new Chart(document.getElementById('allocationChart'), {
+        type: 'bar',
+        data: {
+            labels: series.map(row => row.symbol),
+            datasets: [{
+                data: shares,
+                backgroundColor: series.map(row => ['现金', '其他'].includes(row.symbol) ? '#536882' : chartTheme.blue),
+                borderRadius: 2,
+                maxBarThickness: 17,
+            }],
+        },
+        plugins: [{
+            id: 'allocationLabels',
+            afterDatasetsDraw(chart) {
+                const {ctx} = chart;
+                ctx.save();
+                ctx.font = '600 12px system-ui, sans-serif';
+                ctx.fillStyle = chartTheme.ink;
+                ctx.textBaseline = 'middle';
+                chart.getDatasetMeta(0).data.forEach(({x, y}, index) => {
+                    const share = shares[index];
+                    ctx.fillText(share < 0.1 ? '＜0.1%' : `${share.toFixed(1)}%`, x + 5, y);
+                });
+                ctx.restore();
+            },
+        }],
+        options: {
+            indexAxis: 'y',
+            animation: false,
+            maintainAspectRatio: false,
+            layout: {padding: {top: 6, right: 48}},
+            plugins: {
+                legend: {display: false},
+                tooltip: {
+                    ...chartTheme.tooltip,
+                    callbacks: {
+                        label: item => `${currency(series[item.dataIndex].value)} · ${item.parsed.x.toFixed(2)}%`,
+                    },
+                },
+            },
+            scales: {
+                x: {
+                    beginAtZero: true,
+                    ticks: {color: chartTheme.text, maxTicksLimit: 6, callback: value => `${value}%`},
+                    grid: {color: chartTheme.grid},
+                    border: {color: chartTheme.axis},
+                },
+                y: {ticks: {color: chartTheme.text, autoSkip: false}, grid: {display: false}, border: {color: chartTheme.axis}},
+            },
+        },
+    });
+}
+
+function resetJournal(message) {
+    journalRequest?.abort();
+    journalRequest = null;
+    journalContent.textContent = message;
+}
+
+async function loadJournal(name) {
+    if (!name || journalRequest) return;
+    const controller = new AbortController();
+    journalRequest = controller;
+    journalContent.textContent = '正在读取交易日志…';
+    const dates = [...new Set(agents[name].positions?.map(row => row.date?.split(' ')[0]).filter(Boolean))].sort().reverse();
+    const entries = document.createDocumentFragment();
+    let failed = false;
+    for (const date of dates) {
+        const path = `${dataLoader.baseDataPath}/${name}/daily_journals/journal_${date.replaceAll('-', '')}.md`;
+        try {
+            const response = await fetch(path, {signal: controller.signal});
+            if (controller.signal.aborted) return;
+            if (!response.ok) {
+                failed ||= response.status !== 404;
                 continue;
             }
-        }
-        
-        if (loadedCount === 0) {
-            timeline.innerHTML = '<p style="color: var(--text-muted);">无可用日志</p>';
-        } else {
-            console.log(`Successfully loaded ${loadedCount} journal files for ${agentName}`);
-        }
-
-        if (timeline.innerHTML === '') {
-            timeline.innerHTML = '<p style="color: var(--text-muted);">无可用日志</p>';
-        }
-    } catch (error) {
-        console.error('Failed to load journals:', error);
-        timeline.innerHTML = '<p style="color: var(--text-muted);">加载失败</p>';
-    }
-}
-
-// Load data and refresh UI
-async function loadDataAndRefresh() {
-    showLoading();
-
-    try {
-        // Load all agents data
-        console.log('Loading all agents data...');
-        allAgentsData = await dataLoader.loadAllAgentsData();
-        console.log('Data loaded:', allAgentsData);
-
-        // Populate agent selector
-        populateAgentSelector();
-
-        // Load first agent by default
-        const firstAgent = Object.keys(allAgentsData)[0];
-        if (firstAgent) {
-            currentAgent = firstAgent;
-            await loadAgentPortfolio(firstAgent);
-        }
-
-    } catch (error) {
-        console.error('Error loading data:', error);
-        alert('Failed to load portfolio data. Please check console for details.');
-    } finally {
-        hideLoading();
-    }
-}
-
-// Initialize the page
-async function init() {
-    // Set up event listeners first
-    setupEventListeners();
-
-    // Load initial data
-    await loadDataAndRefresh();
-
-    // 新增：设置折叠事件
-    const tradingLogContent = document.getElementById('tradingLogContent');
-    if (tradingLogContent) {
-        tradingLogContent.addEventListener('click', (e) => {
-            if (e.target.closest('.journal-header')) {
-                const header = e.target.closest('.journal-header');
-                const content = header.nextElementSibling;
-                const icon = header.querySelector('span[style="float: right;"]');
-                
-                if (content.style.display === 'none') {
-                    content.style.display = 'block';
-                    icon.textContent = '▲';
-                } else {
-                    content.style.display = 'none';
-                    icon.textContent = '▼';
-                }
-            }
-        });
-    }
-
-    // Initialize UI state
-    updateMarketUI();
-}
-
-// Populate agent selector dropdown
-function populateAgentSelector() {
-    const select = document.getElementById('agentSelect');
-    select.innerHTML = '';
-
-    Object.keys(allAgentsData).forEach(agentName => {
-        const option = document.createElement('option');
-        option.value = agentName;
-        // Display friendly name: use last path segment as key for displayName lookup
-        const baseName = agentName.split('/').pop();
-        option.textContent = dataLoader.getAgentDisplayName(baseName);
-        select.appendChild(option);
-    });
-}
-
-// Load and display portfolio for selected agent
-async function loadAgentPortfolio(agentName) {
-    showLoading();
-
-    try {
-        currentAgent = agentName;
-        const data = allAgentsData[agentName];
-
-        // Update performance metrics
-        updateMetrics(data);
-
-        // Update holdings table
-        await updateHoldingsTable(agentName);
-
-        // Update allocation chart
-        await updateAllocationChart(agentName);
-
-        // Update trade history
-        updateTradeHistory(agentName);
-
-    } catch (error) {
-        console.error('Error loading portfolio:', error);
-    } finally {
-        hideLoading();
-    }
-}
-
-// Update performance metrics
-function updateMetrics(data) {
-    const totalAsset = data.currentValue;
-    const totalReturn = data.return;
-    const latestPosition = data.positions && data.positions.length > 0 ? data.positions[data.positions.length - 1] : null;
-    const cashPosition = latestPosition && latestPosition.positions ? latestPosition.positions.CASH || 0 : 0;
-    const totalTrades = data.positions ? data.positions.filter(p => p.this_action).length : 0;
-
-    document.getElementById('totalAsset').textContent = dataLoader.formatCurrency(totalAsset);
-    document.getElementById('totalReturn').textContent = dataLoader.formatPercent(totalReturn);
-    document.getElementById('totalReturn').className = `metric-value ${totalReturn >= 0 ? 'positive' : 'negative'}`;
-    document.getElementById('cashPosition').textContent = dataLoader.formatCurrency(cashPosition);
-    document.getElementById('totalTrades').textContent = totalTrades;
-}
-
-// Update holdings table
-async function updateHoldingsTable(agentName) {
-    const holdings = dataLoader.getCurrentHoldings(agentName);
-    const tableBody = document.getElementById('holdingsTableBody');
-    tableBody.innerHTML = '';
-
-    if (!holdings) {
-        return;
-    }
-
-    const data = allAgentsData[agentName];
-    if (!data || !data.assetHistory || data.assetHistory.length === 0) {
-        return;
-    }
-
-    const latestDate = data.assetHistory[data.assetHistory.length - 1].date;
-    const totalValue = data.currentValue;
-
-    // Get all stocks with non-zero holdings
-    const stocks = Object.entries(holdings)
-        .filter(([symbol, shares]) => symbol !== 'CASH' && shares > 0);
-
-    // Sort by market value (descending)
-    const holdingsData = await Promise.all(
-        stocks.map(async ([symbol, shares]) => {
-            const price = await dataLoader.getClosingPrice(symbol, latestDate);
-
-            // --- 新增：直接从 dataLoader 获取缓存的名字 ---
-            const name = dataLoader.getStockName(symbol);
-
-            const marketValue = price ? shares * price : 0;
-            return { symbol, name, shares, price, marketValue };
-        })
-    );
-
-    holdingsData.sort((a, b) => b.marketValue - a.marketValue);
-
-    // Create table rows
-    holdingsData.forEach(holding => {
-        const weight = (holding.marketValue / totalValue * 100).toFixed(2);
-        const row = document.createElement('tr');
-        // Create table rows, 修改了第一个 td (class="symbol") 的内部结构
-        row.innerHTML = `
-            <td class="symbol">
-                <div style="display: flex; flex-direction: column; align-items: flex-start;">
-                    <span style="font-weight: 600; color: #fff;">${holding.symbol}</span>
-                    <span style="font-size: 0.8em; color: #a0aec0; margin-top: 2px;">${holding.name || '--'}</span>
-                </div>
-            </td>
-            <td>${holding.shares}</td>
-            <td>${dataLoader.formatCurrency(holding.price || 0)}</td>
-            <td>${dataLoader.formatCurrency(holding.marketValue)}</td>
-            <td>${weight}%</td>
-        `;
-        tableBody.appendChild(row);
-    });
-
-    // Add cash row
-    if (holdings.CASH > 0) {
-        const cashWeight = (holdings.CASH / totalValue * 100).toFixed(2);
-        const cashRow = document.createElement('tr');
-        cashRow.innerHTML = `
-            <td class="symbol">CASH</td>
-            <td>-</td>
-            <td>-</td>
-            <td>${dataLoader.formatCurrency(holdings.CASH)}</td>
-            <td>${cashWeight}%</td>
-        `;
-        tableBody.appendChild(cashRow);
-    }
-
-    // If no holdings data, show a message
-    if (holdingsData.length === 0 && (!holdings.CASH || holdings.CASH === 0)) {
-        const noDataRow = document.createElement('tr');
-        noDataRow.innerHTML = `
-            <td colspan="5" style="text-align: center; color: var(--text-muted); padding: 2rem;">
-                No holdings data available
-            </td>
-        `;
-        tableBody.appendChild(noDataRow);
-    }
-}
-
-// Update allocation chart (pie chart)
-async function updateAllocationChart(agentName) {
-    const holdings = dataLoader.getCurrentHoldings(agentName);
-    if (!holdings) return;
-
-    const data = allAgentsData[agentName];
-    const latestDate = data.assetHistory[data.assetHistory.length - 1].date;
-
-    // Calculate market values
-    const allocations = [];
-
-    // for (const [symbol, shares] of Object.entries(holdings)) {
-    //     if (symbol === 'CASH') {
-    //         if (shares > 0) {
-    //             allocations.push({ label: 'CASH', value: shares });
-    //         }
-    //     } else if (shares > 0) {
-    //         const price = await dataLoader.getClosingPrice(symbol, latestDate);
-    //         if (price) {
-    //             allocations.push({ label: symbol, value: shares * price });
-    //         }
-    //     }
-    // }
-
-    for (const [symbol, shares] of Object.entries(holdings)) {
-    if (symbol === 'CASH') {
-        if (shares > 0) {
-            allocations.push({ label: '现金', value: shares, rawSymbol: 'CASH' });
-        }
-    } else if (shares > 0) {
-        const price = await dataLoader.getClosingPrice(symbol, latestDate);
-        if (price) {
-            const name = dataLoader.getStockName(symbol) || symbol;
-            // 图例显示：代码 + 名称（或只名称，根据喜好）
-            // 推荐：代码 + 短名称 或 完整名称
-            allocations.push({
-                label: `${symbol} ${name}`,     // ← 这里改成想要的图例显示方式
-                value: shares * price,
-                rawSymbol: symbol               // 保留原始代码，tooltip 时可能有用
-            });
-    }}}
-
-    // Sort by value and take top 10, combine rest as "Others"
-    allocations.sort((a, b) => b.value - a.value);
-
-    const topAllocations = allocations.slice(0, 10);
-    const othersValue = allocations.slice(10).reduce((sum, a) => sum + a.value, 0);
-
-    if (othersValue > 0) {
-        topAllocations.push({ label: 'Others', value: othersValue });
-    }
-
-    // Destroy existing chart
-    if (allocationChart) {
-        allocationChart.destroy();
-    }
-
-    // Create new chart
-    const ctx = document.getElementById('allocationChart').getContext('2d');
-    const colors = [
-        '#00d4ff', '#00ffcc', '#ff006e', '#ffbe0b', '#8338ec',
-        '#3a86ff', '#fb5607', '#06ffa5', '#ff006e', '#ffbe0b', '#8338ec'
-    ];
-
-    allocationChart = new Chart(ctx, {
-        type: 'doughnut',
-        data: {
-            labels: topAllocations.map(a => a.label),
-            datasets: [{
-                data: topAllocations.map(a => a.value),
-                backgroundColor: colors,
-                borderWidth: 2,
-                borderColor: '#1a2238'
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: {
-                    position: 'bottom',
-                    labels: {
-                        color: '#a0aec0',
-                        padding: 15,
-                        font: {
-                            size: 12
-                        }
-                    }
-                },
-                tooltip: {
-                    backgroundColor: 'rgba(26, 34, 56, 0.95)',
-                    titleColor: '#00d4ff',
-                    bodyColor: '#fff',
-                    borderColor: '#2d3748',
-                    borderWidth: 1,
-                    padding: 12,
-                    callbacks: {
-                        label: function(context) {
-                            const label = context.label || '';
-                            const value = dataLoader.formatCurrency(context.parsed);
-                            const total = context.dataset.data.reduce((sum, v) => sum + v, 0);
-                            const percentage = ((context.parsed / total) * 100).toFixed(1);
-                            return `${label}: ${value} (${percentage}%)`;
-                        }}
-                }
-            }
-        }
-    });
-}
-
-// 修改 loadAgentPortfolio：替换 updateTradeHistory 为 loadAgentJournals
-async function loadAgentPortfolio(agentName) {
-    showLoading();
-    try {
-        currentAgent = agentName;
-        const data = allAgentsData[agentName];
-
-        updateMetrics(data);
-        await updateHoldingsTable(agentName);
-        await updateAllocationChart(agentName);
-        // updateTradeHistory(agentName);  // 替换为：
-        await loadAgentJournals(agentName);  // 新增 journals 加载
-    } catch (error) {
-        console.error('Error loading portfolio:', error);
-    } finally {
-        hideLoading();
-    }
-}
-
-
-
-// Update UI based on current market state
-function updateMarketUI() {
-    const currentMarket = dataLoader.getMarket();
-    const marketSelector = document.getElementById('marketSelector');
-    const usBtn = document.getElementById('usMarketBtn');
-    const cnBtn = document.getElementById('cnMarketBtn');
-    const granularityWrapper = document.getElementById('granularityWrapper');
-    const dailyBtn = document.getElementById('dailyBtn');
-    const hourlyBtn = document.getElementById('hourlyBtn');
-
-    // Reset all active states
-    if (usBtn) usBtn.classList.remove('active');
-    if (cnBtn) cnBtn.classList.remove('active');
-    if (dailyBtn) dailyBtn.classList.remove('active');
-    if (hourlyBtn) hourlyBtn.classList.remove('active');
-
-    if (currentMarket === 'us') {
-        if (usBtn) usBtn.classList.add('active');
-        if (granularityWrapper) granularityWrapper.classList.add('hidden');
-    } else {
-        // Both 'cn' and 'cn_hour' keep the main CN button active
-        if (cnBtn) cnBtn.classList.add('active');
-        if (granularityWrapper) granularityWrapper.classList.remove('hidden');
-        
-        if (currentMarket === 'cn_hour') {
-            if (hourlyBtn) hourlyBtn.classList.add('active');
-        } else {
-            if (dailyBtn) dailyBtn.classList.add('active');
+            const text = await response.text();
+            if (controller.signal.aborted) return;
+            const entry = document.createElement('details');
+            entry.className = 'journal-entry';
+            const summary = document.createElement('summary');
+            summary.textContent = date;
+            const content = document.createElement('div');
+            content.className = 'markdown-content';
+            if (window.marked) content.innerHTML = marked.parse(text, {gfm: true, breaks: true, silent: true});
+            else content.textContent = text;
+            entry.append(summary, content);
+            entries.appendChild(entry);
+        } catch (error) {
+            if (controller.signal.aborted) return;
+            failed = true;
         }
     }
-
-    // Sync select dropdown (if present)
-    if (marketSelector) {
-        const available = Array.from(marketSelector.options).map(o => o.value);
-        if (available.includes(currentMarket)) {
-            marketSelector.value = currentMarket;
-        } else if (currentMarket === 'cn' || currentMarket === 'cn_hour') {
-            // default CN select option
-            marketSelector.value = marketSelector.querySelector('option[value="sse50"]') ? 'sse50' : marketSelector.options[0].value;
-        } else {
-            marketSelector.value = marketSelector.options[0].value;
-        }
-    }
+    if (entries.childElementCount) journalContent.replaceChildren(entries);
+    else journalContent.textContent = failed ? '无法读取交易日志。' : '该智能体暂无交易日志。';
 }
 
-// Set up event listeners
-function setupEventListeners() {
-    document.getElementById('agentSelect').addEventListener('change', (e) => {
-        loadAgentPortfolio(e.target.value);
-    });
-
-    // Market switching
-    const usMarketBtn = document.getElementById('usMarketBtn');
-    const cnMarketBtn = document.getElementById('cnMarketBtn');
-    
-    // Granularity switching
-    const dailyBtn = document.getElementById('dailyBtn');
-    const hourlyBtn = document.getElementById('hourlyBtn');
-
-    if (usMarketBtn) {
-        usMarketBtn.addEventListener('click', async () => {
-            if (dataLoader.getMarket() !== 'us') {
-                dataLoader.setMarket('us');
-                updateMarketUI();
-                await loadDataAndRefresh();
-            }
-        });
-    }
-
-    if (cnMarketBtn) {
-        cnMarketBtn.addEventListener('click', async () => {
-            const current = dataLoader.getMarket();
-            // If not currently in any CN mode, switch to default CN (Hourly)
-            if (current !== 'cn' && current !== 'cn_hour') {
-                dataLoader.setMarket('cn_hour');
-                updateMarketUI();
-                await loadDataAndRefresh();
-            }
-        });
-    }
-
-    if (dailyBtn) {
-        dailyBtn.addEventListener('click', async () => {
-            if (dataLoader.getMarket() !== 'cn') {
-                dataLoader.setMarket('cn');
-                updateMarketUI();
-                await loadDataAndRefresh();
-            }
-        });
-    }
-
-    if (hourlyBtn) {
-        hourlyBtn.addEventListener('click', async () => {
-            if (dataLoader.getMarket() !== 'cn_hour') {
-                dataLoader.setMarket('cn_hour');
-                updateMarketUI();
-                await loadDataAndRefresh();
-            }
-        });
-    }
-
-    // Market selector (dropdown)
-    const marketSelector = document.getElementById('marketSelector');
-    if (marketSelector) {
-        marketSelector.addEventListener('change', async (e) => {
-            const val = e.target.value;
-            if (dataLoader.getMarket() !== val) {
-                dataLoader.setMarket(val);
-                updateMarketUI();
-                await loadDataAndRefresh();
-            }
-        });
-    }
-
-    // Scroll to top button
-    const scrollBtn = document.getElementById('scrollToTop');
-    window.addEventListener('scroll', () => {
-        if (window.pageYOffset > 300) {
-            scrollBtn.classList.add('visible');
-        } else {
-            scrollBtn.classList.remove('visible');
-        }
-    });
-
-    scrollBtn.addEventListener('click', () => {
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-}
-
-// Loading overlay controls
-function showLoading() {
-    document.getElementById('loadingOverlay').classList.remove('hidden');
-}
-
-function hideLoading() {
-    document.getElementById('loadingOverlay').classList.add('hidden');
-}
-
-// Initialize on page load
-window.addEventListener('DOMContentLoaded', init);
+journal.addEventListener('toggle', () => { if (journal.open) loadJournal(currentAgent); });
+marketSelect.addEventListener('change', loadMarket);
+document.getElementById('refreshSimulations').addEventListener('click', loadMarket);
+agentSelect.addEventListener('change', () => loadPortfolio(agentSelect.value));
+loadMarket();

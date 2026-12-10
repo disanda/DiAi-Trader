@@ -1,210 +1,165 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>DiAi · A股大盘行情</title>
-<link rel="icon" type="image/svg+xml" href="figs/stock.svg">
-<link rel="stylesheet" href="assets/css/styles.css?v=4.0">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-<style>
-:root {
-  --mkt-up:    #f85149; --mkt-up-bg:  rgba(248,81,73,.13);
-  --mkt-dn:    #3fb950; --mkt-dn-bg:  rgba(63,185,80,.13);
-  --mkt-flat:  #8b949e;
-  --mkt-border:#30363d; --mkt-bg2:#161b22; --mkt-bg3:#1c2333;
-  --mkt-accent:#388bfd;
-}
-.mkt-tabs{display:flex;gap:4px;padding:16px 0 0;border-bottom:1px solid var(--mkt-border);margin-bottom:18px}
-.page-update{position:absolute;right:0;bottom:0}.page-update .btn-update{height:36px;padding:0 14px;border:1px solid rgba(56,139,253,.55);border-radius:6px;background:transparent;color:#58a6ff;cursor:pointer;font:inherit}.page-update .btn-update:hover{background:rgba(56,139,253,.12)}.page-header{position:relative}.index-overview{margin-bottom:16px;overflow:hidden;border:1px solid var(--mkt-border);border-radius:8px;background:var(--mkt-bg2)}.index-overview-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-bottom:1px solid var(--mkt-border)}.index-overview-head h3{margin:0;color:#e6edf3;font-size:14px;font-weight:600}.index-overview-head span{color:#8b949e;font-size:11px}.index-table{width:100%;border-collapse:collapse}.index-table th,.index-table td{padding:11px 12px;border-bottom:1px solid var(--mkt-border);text-align:right;font-size:13px}.index-table th{text-align:right;color:#8b949e;font-weight:500;background:var(--mkt-bg2)}.index-table th:first-child,.index-table td:first-child,.index-table th:nth-child(2),.index-table td:nth-child(2){text-align:left}.index-table tbody tr{cursor:pointer}.index-table tbody tr:hover{background:var(--mkt-bg3)}.factor-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}.factor-card{border:1px solid var(--mkt-border);background:var(--mkt-bg2);padding:14px;border-radius:6px}.factor-card label{display:block;color:#8b949e;font-size:12px;margin-bottom:7px}.factor-card strong{font-size:22px;color:#e6edf3}.factor-card small{display:block;color:#6e7681;margin-top:7px;font-size:11px}.factor-chart{border:1px solid var(--mkt-border);background:#0b1020;padding:0;overflow:hidden}.factor-chart-head{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;border-bottom:1px solid var(--mkt-border)}.factor-chart h3{font-size:13px;margin:0}.factor-controls{display:flex;gap:5px;flex-wrap:wrap}.factor-controls button{border:1px solid #354052;border-radius:4px;background:#141c29;color:#9aa9bd;padding:5px 9px;font:inherit;font-size:11px;cursor:pointer}.factor-controls button.active{color:#fff;background:#263d5c;border-color:#5e9be8}.factor-chart-host{height:360px;position:relative}.factor-tooltip{position:absolute;z-index:5;display:none;pointer-events:none;min-width:190px;padding:9px 11px;border:1px solid #45536a;border-radius:5px;background:rgba(13,19,30,.97);font-size:12px;color:#dce5f0;line-height:1.7}.factor-tooltip b{color:#fff}.factor-foot{padding:8px 14px;color:#718198;font-size:11px;border-top:1px solid var(--mkt-border)}#panel-heatmap,#panel-factor{display:none!important}#panel-table .btn-update{display:none}.mkt-tabs .mkt-tab:nth-child(2),.mkt-tabs .mkt-tab:nth-child(3){display:none}@media(max-width:900px){.factor-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.factor-chart-host{height:300px}}
-.mkt-tab{padding:8px 20px;font-size:13px;border:1px solid transparent;border-bottom:none;border-radius:6px 6px 0 0;background:transparent;color:var(--mkt-flat);cursor:pointer;position:relative;top:1px;transition:all .15s;font-family:inherit}
-.mkt-tab:hover{color:#e6edf3;background:var(--mkt-bg3)}
-.mkt-tab.active{color:#e6edf3;background:var(--mkt-bg2);border-color:var(--mkt-border);border-bottom-color:var(--mkt-bg2)}
-.mkt-panel{display:none}.mkt-panel.active{display:block}
-.market-layout{display:grid;grid-template-columns:190px minmax(0,1fr);gap:16px;align-items:start}
-.group-sidebar{position:sticky;top:12px;background:var(--mkt-bg2);border:1px solid var(--mkt-border);border-radius:8px;padding:8px;max-height:calc(100vh - 150px);overflow:auto}
-.group-sidebar h3{margin:4px 8px 10px;font-size:13px;color:#e6edf3;font-weight:600}
-.group-list{display:grid;gap:5px}.group-item{display:flex;align-items:center;justify-content:space-between;width:100%;padding:10px 9px;border:1px solid transparent;border-radius:6px;background:transparent;color:#9aa4b2;text-align:left;font:inherit;font-size:12px;cursor:pointer}.group-item:hover{background:var(--mkt-bg3);color:#e6edf3}.group-item.active{background:rgba(56,139,253,.16);border-color:rgba(56,139,253,.45);color:#58a6ff}.group-count{font-size:10px;color:#6e7681}.group-actions{display:flex;gap:5px;margin-top:8px}.group-actions button{flex:1;height:28px;border:1px solid var(--mkt-border);border-radius:5px;background:transparent;color:#8b949e;cursor:pointer;font:inherit;font-size:11px}.group-actions button:hover{background:var(--mkt-bg3);color:#e6edf3}
-@media(max-width:800px){.market-layout{grid-template-columns:1fr}.group-sidebar{position:static;max-height:none}.group-list{display:flex;overflow:auto}.group-item{min-width:125px}}
-.mkt-stat-row{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
-.mkt-stat{background:var(--mkt-bg2);border:.5px solid var(--mkt-border);border-radius:8px;padding:10px 16px;min-width:118px}
-.mkt-stat-label{font-size:11px;color:var(--mkt-flat);margin-bottom:4px}
-.mkt-stat-val{font-size:20px;font-weight:600}
-.mkt-up{color:var(--mkt-up)}.mkt-dn{color:var(--mkt-dn)}.mkt-flat{color:var(--mkt-flat)}
-.mkt-toolbar{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
-.mkt-toolbar input,.mkt-toolbar select{height:32px;padding:0 10px;font-size:12px;border:.5px solid var(--mkt-border);border-radius:6px;background:var(--mkt-bg2);color:#e6edf3;outline:none;font-family:inherit}
-.mkt-toolbar input{width:180px}
-.mkt-toolbar input:focus,.mkt-toolbar select:focus{border-color:var(--mkt-accent)}
-.mkt-toolbar button{height:32px;padding:0 12px;font-size:12px;border:.5px solid var(--mkt-border);border-radius:6px;background:transparent;color:#8b949e;cursor:pointer;display:flex;align-items:center;gap:5px;font-family:inherit;transition:all .15s}
-.mkt-toolbar button:hover{background:var(--mkt-bg3);color:#e6edf3}
-.mkt-toolbar .btn-update{border-color:rgba(56,139,253,.5);color:var(--mkt-accent);margin-left:auto}
-.mkt-toolbar .btn-update:hover{background:rgba(56,139,253,.12)}
-.mkt-toolbar .btn-update.running{color:#d29922;border-color:rgba(210,153,34,.5);animation:pulse .8s infinite}
-@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
-.mkt-col-toggle{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
-.mkt-col-toggle .lbl{font-size:11px;color:#6e7681;margin-right:2px}
-.mkt-col-btn{padding:3px 10px;font-size:11px;border:.5px solid var(--mkt-border);border-radius:10px;background:transparent;color:#8b949e;cursor:grab;transition:all .15s;font-family:inherit;user-select:none}
-.mkt-col-btn.on{background:rgba(56,139,253,.15);color:var(--mkt-accent);border-color:rgba(56,139,253,.4)}
-.mkt-col-btn.drag-over{border-style:dashed;border-color:var(--mkt-accent);opacity:.7}
-.mkt-tbl-wrap{border:.5px solid var(--mkt-border);border-radius:10px;overflow:auto;max-height:620px}
-table#mktTbl{width:100%;border-collapse:collapse;table-layout:fixed}
-thead tr{background:var(--mkt-bg2);position:sticky;top:0;z-index:10}
-#mktTbl th{padding:8px 10px;text-align:right;font-weight:500;font-size:11px;color:#8b949e;border-bottom:.5px solid var(--mkt-border);border-right:.5px solid var(--mkt-border);white-space:nowrap;cursor:pointer;user-select:none;letter-spacing:.02em}
-#mktTbl th:last-child{border-right:none}
-#mktTbl th.msc{position:sticky;left:0;background:var(--mkt-bg2);z-index:11;text-align:left}
-#mktTbl th.msc2{position:sticky;left:110px;background:var(--mkt-bg2);z-index:11;text-align:left}
-#mktTbl th .si{font-size:10px;opacity:.3;margin-left:2px}
-#mktTbl th.sorted .si{opacity:1;color:var(--mkt-accent)}
-#mktTbl td{padding:7px 10px;text-align:right;border-bottom:.5px solid var(--mkt-border);border-right:.5px solid var(--mkt-border);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
-#mktTbl td:last-child{border-right:none}
-#mktTbl td.msc{position:sticky;left:0;background:#0d1117;z-index:1;text-align:left;font-weight:500;color:#8b949e}
-#mktTbl td.msc2{position:sticky;left:110px;background:#0d1117;z-index:1;text-align:left;font-weight:500}
-#mktTbl tr:last-child td{border-bottom:none}
-#mktTbl tr:hover td{background:var(--mkt-bg3)}
-#mktTbl tr:hover td.msc,#mktTbl tr:hover td.msc2{background:var(--mkt-bg3)}
-.badge{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600}
-.badge-up{background:var(--mkt-up-bg);color:var(--mkt-up)}
-.badge-dn{background:var(--mkt-dn-bg);color:var(--mkt-dn)}
-.badge-fl{background:rgba(139,148,158,.1);color:var(--mkt-flat)}
-.mkt-pg{display:flex;align-items:center;gap:8px;padding:10px 4px;font-size:12px;color:#8b949e}
-.mkt-pg button{height:28px;padding:0 10px;font-size:12px;border:.5px solid var(--mkt-border);border-radius:6px;background:transparent;color:#e6edf3;cursor:pointer;font-family:inherit}
-.mkt-pg button:hover{background:var(--mkt-bg3)}
-.mkt-pg button:disabled{opacity:.3;cursor:default}
-.mkt-pg select{height:28px;padding:0 6px;font-size:12px;border:.5px solid var(--mkt-border);border-radius:6px;background:var(--mkt-bg2);color:#e6edf3}
-.mkt-msg{text-align:center;padding:48px;color:#8b949e;font-size:14px;line-height:1.8}
-.update-drawer{margin-top:12px;background:var(--mkt-bg2);border:.5px solid var(--mkt-border);border-radius:8px;overflow:hidden;display:none}
-.update-drawer.open{display:block}
-.update-log{padding:12px 16px;font-family:'Consolas',monospace;font-size:12px;color:#e6edf3;max-height:260px;overflow-y:auto;line-height:1.6}
-.log-stage{color:var(--mkt-accent);font-weight:600;margin-top:4px}
-.log-success{color:var(--mkt-dn)}
-.log-error{color:var(--mkt-up)}
-.log-line{color:#8b949e}
-</style>
-<style>
-.factor-browser{display:grid;grid-template-columns:220px minmax(0,1fr);gap:14px}.factor-index-list{border:1px solid var(--mkt-border);background:var(--mkt-bg2);border-radius:8px;overflow:auto;max-height:620px}.factor-index-list button{display:flex;width:100%;justify-content:space-between;padding:11px 13px;border:0;border-bottom:1px solid var(--mkt-border);background:transparent;color:#9aa9bd;text-align:left;font:inherit;cursor:pointer}.factor-index-list button:hover{background:var(--mkt-bg3);color:#e6edf3}.factor-index-list button.active{background:rgba(56,139,253,.16);color:#58a6ff}.factor-index-list small{color:#6e7681}.factor-detail{border:1px solid var(--mkt-border);background:var(--mkt-bg2);border-radius:8px;overflow:hidden}.factor-detail-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border-bottom:1px solid var(--mkt-border)}.factor-detail-head h3{margin:0;font-size:15px}.factor-detail-head select{height:32px;padding:0 10px;border:1px solid var(--mkt-border);border-radius:6px;background:#0d1117;color:#e6edf3;font:inherit}.factor-table-wrap{overflow:auto;max-height:560px}.factor-table{width:100%;border-collapse:collapse}.factor-table th,.factor-table td{padding:9px 13px;border-bottom:1px solid var(--mkt-border);text-align:left;font-size:12px}.factor-table th{position:sticky;top:0;background:#161b22;color:#8b949e;font-weight:500}.factor-table td:last-child{text-align:right;color:#e6edf3;font-variant-numeric:tabular-nums}.factor-empty{padding:50px;text-align:center;color:#8b949e}.factor-note{padding:9px 14px;color:#6e7681;font-size:11px;border-top:1px solid var(--mkt-border)}@media(max-width:900px){.factor-browser{grid-template-columns:1fr}.factor-index-list{max-height:220px;display:flex}.factor-index-list button{min-width:170px;border-right:1px solid var(--mkt-border);border-bottom:0}}
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>日线大盘 | DiAi 自交易系统</title>
+    <link rel="icon" type="image/svg+xml" href="figs/stock.svg">
+    <link rel="stylesheet" href="assets/css/styles.css?v=20261205.3">
+    <link rel="stylesheet" href="assets/css/market-display.css?v=20261205">
 </head>
 <body>
-<nav class="navbar">
-  <div class="nav-container">
-    <div class="nav-brand">
-      <span class="brand-icon">📊</span><h1>DiAi-自交易系统</h1>
-    </div>
-    <ul class="nav-menu">
-      <li><a href="index.html"          class="nav-link">行情展示</a></li>
-      <li><a href="portfolio.html"      class="nav-link">持仓分析</a></li>
-      <li><a href="choose_stock.html"   class="nav-link">标的管理</a></li>
-      <li><a href="run_agent.html"      class="nav-link">启动模拟</a></li>
-      <li><a href="prompt.html"         class="nav-link">提示词管理</a></li>
-      <li><a href="market-display.html" class="nav-link active">A股大盘</a></li>
-      <li><a href="predict-competition.html" class="nav-link">预测竞赛</a></li>
-      <a href="https://github.com/HKUDS/AI-Trader" target="_blank" rel="noopener noreferrer" class="github-link">
-        <svg class="github-icon" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 0c-6.626 0-12 5.373-12 12 0 5.302 3.438 9.8 8.207 11.387.599.111.793-.261.793-.577v-2.234c-3.338.726-4.033-1.416-4.033-1.416-.546-1.387-1.333-1.756-1.333-1.756-1.089-.745.083-.729.083-.729 1.205.084 1.839 1.237 1.839 1.237 1.07 1.834 2.807 1.304 3.492.997.107-.775.418-1.305.762-1.604-2.665-.305-5.467-1.334-5.467-5.931 0-1.311.469-2.381 1.236-3.221-.124-.303-.535-1.524.117-3.176 0 0 1.008-.322 3.301 1.23.957-.266 1.983-.399 3.003-.404 1.02.005 2.047.138 3.006.404 2.291-1.552 3.297-1.23 3.297-1.23.653 1.653.242 2.874.118 3.176.77.84 1.235 1.911 1.235 3.221 0 4.609-2.807 5.624-5.479 5.921.43.372.823 1.102.823 2.222v3.293c0 .319.192.694.801.576 4.765-1.589 8.199-6.086 8.199-11.386 0-6.627-5.373-12-12-12z"/>
-        </svg>
-      </a>
-    </ul>
-  </div>
-</nav>
+    <a class="skip-link" href="#main-content">跳到正文</a>
+    <header class="navbar">
+        <div class="nav-container">
+            <p class="nav-brand">DiAi 自交易系统</p>
+            <nav aria-label="主导航">
+                <ul class="nav-menu">
+                    <li><a href="index.html">行情展示</a></li>
+                    <li><a href="portfolio.html">持仓分析</a></li>
+                    <li><a href="choose_stock.html">自选标的</a></li>
+                    <li><a href="run_agent.html">启动模拟</a></li>
+                    <li><a href="prompt.html">提示词管理</a></li>
+                    <li><a href="market-display.html" aria-current="page">日线大盘</a></li>
+                    <li><a href="predict-competition.html">预测竞赛</a></li>
+                    <li><a href="https://github.com/HKUDS/AI-Trader" target="_blank" rel="noopener noreferrer">GitHub 上游项目</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
 
-<main class="container">
-  <header class="page-header">
-    <h2>A股大盘 · 行情展示</h2>
-    <p class="subtitle" id="mktMeta">加载中…</p>
-  </header>
+    <main class="container workspace" id="main-content" tabindex="-1">
+        <header class="page-header page-toolbar">
+            <div>
+                <h1>日线大盘</h1>
+                <p class="status" id="mktMeta" role="status">正在加载行情…</p>
+            </div>
+            <div class="toolbar">
+                <button id="btnQuickDownload" type="button">快速下载数据</button>
+                <button id="btnUpdate" type="button">全局数据更新</button>
+                <button id="openUpdateLog" type="button" aria-controls="updateDrawer" hidden>查看更新日志</button>
+            </div>
+        </header>
 
-  <div class="mkt-tabs">
-    <button class="mkt-tab active" onclick="switchTab('table',this)">📋 行情列表</button>
-    <button class="mkt-tab"       onclick="switchTab('heatmap',this)">🌡️ 涨跌热力图</button>
-    <button class="mkt-tab"       onclick="switchTab('factor',this)">🔢 因子分布</button>
-  </div>
+        <div class="workspace-layout market-layout">
+            <div class="workspace-pane pane-sections" role="region" aria-label="筛选、统计及更新日志" tabindex="0">
+                <section class="rule-block" aria-labelledby="marketFiltersHeading">
+                    <h2 id="marketFiltersHeading">行情筛选</h2>
+                    <div class="toolbar">
+                        <label for="stockGroupSelect">标的分组</label>
+                        <select id="stockGroupSelect" disabled><option>正在加载…</option></select>
+                    </div>
+                    <div class="toolbar">
+                        <label for="mktDate">行情日期</label>
+                        <select id="mktDate"></select>
+                        <button type="button" id="mktRefresh">刷新</button>
+                    </div>
+                    <div id="marketTableFilters">
+                        <div class="toolbar">
+                            <label class="sr-only" for="mktSearch">搜索代码或名称</label>
+                            <input type="search" id="mktSearch" placeholder="搜索代码 / 名称">
+                            <select id="mktDir" aria-label="涨跌方向">
+                                <option value="">全部涨跌</option>
+                                <option value="up">上涨</option>
+                                <option value="down">下跌</option>
+                                <option value="flat">平盘</option>
+                            </select>
+                        </div>
+                        <details class="column-settings">
+                            <summary>显示列与列顺序</summary>
+                            <p>点击列名切换显示。可以拖动列名，也可以选中后用 Alt + ← / → 调整顺序。</p>
+                            <div class="toolbar" id="colToggleBar"></div>
+                        </details>
+                    </div>
+                </section>
 
-  <!-- Tab 1: 行情列表 -->
-  <div class="mkt-panel active" id="panel-table">
-    <div class="market-layout">
-      <aside class="group-sidebar" aria-label="股票分组">
-        <h3>股票分组</h3>
-        <div class="group-list" id="stockGroupList"></div>
-      </aside>
-      <section>
-    <div class="mkt-stat-row">
-      <div class="mkt-stat"><div class="mkt-stat-label">股票总数</div><div class="mkt-stat-val" id="sTot">—</div></div>
-      <div class="mkt-stat"><div class="mkt-stat-label">上涨</div><div class="mkt-stat-val mkt-up" id="sUp">—</div></div>
-      <div class="mkt-stat"><div class="mkt-stat-label">下跌</div><div class="mkt-stat-val mkt-dn" id="sDn">—</div></div>
-      <div class="mkt-stat"><div class="mkt-stat-label">平盘</div><div class="mkt-stat-val mkt-flat" id="sFl">—</div></div>
-      <div class="mkt-stat"><div class="mkt-stat-label">平均涨跌幅</div><div class="mkt-stat-val" id="sAvg">—</div></div>
-      <div class="mkt-stat"><div class="mkt-stat-label">总成交额(亿)</div><div class="mkt-stat-val" id="sAmt">—</div></div>
-    </div>
+                <dl class="metrics compact-metrics" id="marketMetrics">
+                    <div><dt>标的总数</dt><dd id="sTot">—</dd></div>
+                    <div><dt>上涨</dt><dd id="sUp" class="mkt-up">—</dd></div>
+                    <div><dt>下跌</dt><dd id="sDn" class="mkt-dn">—</dd></div>
+                    <div><dt>平盘</dt><dd id="sFl">—</dd></div>
+                    <div><dt>平均涨跌幅</dt><dd id="sAvg">—</dd></div>
+                    <div><dt>总成交额（亿）</dt><dd id="sAmt">—</dd></div>
+                </dl>
 
-    <div class="mkt-toolbar">
-      <input type="text" id="mktSearch" placeholder="搜索代码 / 名称…">
-      <select id="mktDir">
-        <option value="">全部涨跌</option>
-        <option value="up">上涨</option>
-        <option value="down">下跌</option>
-        <option value="flat">平盘</option>
-      </select>
-      <select id="mktDate"></select>
-      <button onclick="loadData()"><i class="ti ti-refresh"></i> 刷新</button>
-      <button onclick="exportCSV()"><i class="ti ti-download"></i> 导出 CSV</button>
-    </div>
+                <section class="rule-block update-drawer" id="updateDrawer" aria-labelledby="updateLogHeading" hidden>
+                    <header class="section-bar">
+                        <h2 id="updateLogHeading">数据更新日志</h2>
+                        <button id="closeUpdateLog" type="button">关闭日志</button>
+                    </header>
+                    <div class="update-log log-output" id="updateLog" role="log" tabindex="0"></div>
+                </section>
+            </div>
 
-    <div class="mkt-col-toggle" id="colToggleBar">
-      <span class="lbl">显示列（拖拽排序）：</span>
-    </div>
+            <div class="market-view">
+                <section class="mkt-panel workspace-pane pane-fill rule-block" id="panel-table" aria-labelledby="marketTableHeading">
+                    <header class="section-bar">
+                        <h2 id="marketTableHeading">行情明细</h2>
+                        <button type="button" id="mktExport" disabled>导出 CSV</button>
+                    </header>
+                    <p class="table-help">在表格内滚动可查看更多行和列。</p>
+                    <div class="table-scroll table-viewport pane-content" id="marketTableScroll" role="region" aria-label="可滚动的行情明细表" tabindex="0">
+                        <table id="mktTbl">
+                            <thead id="mktThead"></thead>
+                            <tbody id="mktTbody"><tr><td colspan="20" class="mkt-msg">正在加载数据…</td></tr></tbody>
+                        </table>
+                    </div>
+                    <div class="toolbar pagination" id="mktPg" hidden>
+                        <button type="button" id="pgPrev">上一页</button>
+                        <span>第 <b id="pgCur">1</b> / <b id="pgTot">1</b> 页</span>
+                        <button type="button" id="pgNext">下一页</button>
+                        <label for="pgSz">每页</label>
+                        <select id="pgSz">
+                            <option value="50">50 条</option>
+                            <option value="100">100 条</option>
+                            <option value="200">200 条</option>
+                        </select>
+                        <span id="pgTotal"></span>
+                    </div>
+                </section>
 
-    <div class="mkt-tbl-wrap">
-      <table id="mktTbl">
-        <thead id="mktThead"></thead>
-        <tbody id="mktTbody"><tr><td colspan="20" class="mkt-msg">正在加载数据…</td></tr></tbody>
-      </table>
-    </div>
+            </div>
+        </div>
+    </main>
 
-    <div class="mkt-pg" id="mktPg" style="display:none">
-      <button id="pgPrev" onclick="changePage(-1)">‹ 上一页</button>
-      <span>第 <b id="pgCur">1</b> / <b id="pgTot">1</b> 页</span>
-      <button id="pgNext" onclick="changePage(1)">下一页 ›</button>
-      <span style="margin-left:6px;color:#6e7681">每页</span>
-      <select id="pgSz" onchange="pageSize=+this.value;curPage=1;render()">
-        <option value="50">50 条</option><option value="100">100 条</option><option value="200">200 条</option>
-      </select>
-      <span style="margin-left:8px;color:#6e7681" id="pgTotal"></span>
-    </div>
+    <footer class="footer">
+        <p>DiAi &copy; 2026 | 智能体自主交易系统</p>
+    </footer>
 
-      </section>
-    </div>
-  </div>
-
-  <div class="mkt-panel" id="panel-heatmap">
-    <div id="heatmapWrap" style="min-height:400px;display:flex;flex-wrap:wrap;gap:3px;align-content:flex-start;padding:4px"></div>
-    <p style="font-size:11px;color:#6e7681;margin-top:8px">色块大小 ∝ 总市值；颜色 = 涨跌幅（红涨绿跌）</p>
-  </div>
-
-  <!-- Tab 3: 因子分布 -->
-  <div class="mkt-panel" id="panel-factor">
-    <div style="display:flex;gap:12px;margin-bottom:12px;align-items:center">
-      <select id="factorSelect" style="height:32px;padding:0 10px;font-size:12px;border:.5px solid var(--mkt-border);border-radius:6px;background:var(--mkt-bg2);color:#e6edf3;font-family:inherit">
-        <option value="pct_chg">涨跌幅</option>
-        <option value="pe_ttm">PE(TTM)</option>
-        <option value="pb">PB</option>
-        <option value="turnover_rate">换手率</option>
-        <option value="mom_5">动量5日</option>
-        <option value="mom_20">动量20日</option>
-        <option value="volatility_20">波动率20</option>
-        <option value="vol_ratio">量比</option>
-      </select>
-      <button onclick="renderFactorChart()" style="height:32px;padding:0 14px;font-size:12px;border:.5px solid var(--mkt-border);border-radius:6px;background:transparent;color:#8b949e;cursor:pointer;font-family:inherit">更新图表</button>
-    </div>
-    <canvas id="factorCanvas" height="300" style="width:100%;max-width:100%"></canvas>
-    <p id="factorStat" style="font-size:12px;color:#8b949e;margin-top:8px"></p>
-  </div>
-</main>
-
-<footer class="footer"><p>DiAi &copy; 2026 | 智能体自主交易系统</p></footer>
-
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="https://unpkg.com/lightweight-charts@4/dist/lightweight-charts.standalone.production.js"></script>
-<script src="assets/js/chart-card.js?v=20261019-cross-market"></script>
-<script src="assets/js/market-display.js?v=20261022-stock-snapshot"></script>
+    <dialog class="modal-sheet" id="downloadModal" aria-labelledby="downloadTitle">
+        <div class="modal-head">
+            <h2 id="downloadTitle">快速下载数据</h2>
+            <button type="button" data-close="downloadModal">关闭</button>
+        </div>
+        <form id="downloadForm" class="modal-form">
+            <label>数据类型 <select id="downloadAsset">
+                <option value="astock">A 股股票</option>
+                <option value="astock-index">A 股指数</option>
+                <option value="etf">场内 ETF</option>
+                <option value="us-market">美股股票和指数</option>
+                <option value="future">期货合约</option>
+            </select></label>
+            <label>代码来源 <select id="downloadSource">
+                <option value="manual">手工输入</option>
+                <option value="watchlist">自选标的</option>
+            </select></label>
+            <label id="downloadWatchField" hidden>自选标的 <select id="downloadWatch"></select></label>
+            <label id="downloadManualField">标的代码 <textarea id="downloadSymbols" rows="5" placeholder="多个代码可用逗号、空格或换行分隔"></textarea></label>
+            <div class="form-grid">
+                <label>开始日期 <input id="downloadStart" type="date" required></label>
+                <label>结束日期 <input id="downloadEnd" type="date" required></label>
+            </div>
+            <p class="status error" id="downloadError" role="alert" hidden></p>
+            <div class="toolbar modal-actions">
+                <button type="button" data-close="downloadModal">取消</button>
+                <button type="submit">开始下载</button>
+            </div>
+        </form>
+    </dialog>
+    <script src="https://unpkg.com/lightweight-charts@4/dist/lightweight-charts.standalone.production.js"></script>
+    <script src="assets/js/chart-theme.js?v=20261205"></script>
+    <script src="assets/js/chart-card.js?v=20261205"></script>
+    <script src="assets/js/scroll-region.js?v=20261204"></script>
+    <script src="assets/js/market-display.js?v=20261205"></script>
 </body>
 </html>
