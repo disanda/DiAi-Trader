@@ -1,0 +1,70 @@
+{
+  "models": [
+    {
+      "name": "deepseek-flash-v4.1",
+      "api_key_env": "DEEPSEEK_API_KEY",
+      "api_format": "gpt",
+      "temperature": 0.0,
+      "timeout_seconds": 180,
+      "enabled": true,
+      "basemodel": "deepseek-flash",
+      "openai_base_url": "https://api.deepseek.com",
+      "max_retries": 2
+    },
+    {
+      "name": "deepseek-v4-pro",
+      "api_key_env": "DEEPSEEK_API_KEY",
+      "api_format": "gpt",
+      "temperature": 0.0,
+      "timeout_seconds": 180,
+      "enabled": true,
+      "basemodel": "deepseek-v4-pro",
+      "openai_base_url": "https://api.deepseek.com",
+      "max_retries": 2
+    },
+    {
+      "name": "gpt-6.1-sol",
+      "api_key_env": "RELAY_API_KEY",
+      "api_format": "gpt",
+      "temperature": 0.0,
+      "timeout_seconds": 180,
+      "enabled": true,
+      "basemodel": "gpt-6.1-sol",
+      "openai_base_url": "https://api.rlab.works/v1",
+      "max_retries": 2
+    },
+    {
+      "name": "MiniMax-M3",
+      "api_key_env": "RELAY_API_KEY",
+      "api_format": "gpt",
+      "temperature": 0.0,
+      "timeout_seconds": 180,
+      "enabled": true,
+      "basemodel": "MiniMax-M3",
+      "openai_base_url": "https://api.rlab.works/v1",
+      "max_retries": 2
+    },
+    {
+      "name": "gpt-5.6-sol",
+      "api_key_env": "RELAY_API_KEY",
+      "api_format": "gpt",
+      "temperature": 0.0,
+      "timeout_seconds": 180,
+      "enabled": true,
+      "basemodel": "gpt-5.6-sol",
+      "openai_base_url": "https://api.rlab.works/v1",
+      "max_retries": 2
+    },
+    {
+      "name": "claude-opus-5",
+      "api_key_env": "RELAY_API_KEY",
+      "api_format": "claude",
+      "temperature": 0.0,
+      "timeout_seconds": 180,
+      "enabled": true,
+      "basemodel": "claude-opus-5",
+      "openai_base_url": "https://api.rlab.works/v1",
+      "max_retries": 2
+    }
+  ]
+}

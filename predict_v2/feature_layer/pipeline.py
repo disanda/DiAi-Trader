@@ -23,5 +23,5 @@ def analyze(rows: list[dict[str, Any]], compact_days: int) -> dict[str, Any]:
         "compact_return_bars": compact_return_bars(rows, compact_days),
         "input_sha256": hashlib.sha256(canonical.encode("utf-8")).hexdigest(),
         "limitations": ["Descriptive deterministic features, not calibrated probabilities.",
-                        "No absolute prices are exposed to the LLM."],
+                        "This feature report contains relative values."],
     }

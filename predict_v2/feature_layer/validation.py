@@ -6,17 +6,10 @@ import math
 from datetime import datetime, time, timedelta, timezone
 from typing import Any
 
+from agent.market_data import date_key
+
 MARKET_TZ = timezone(timedelta(hours=8), "Asia/Shanghai")
 REQUIRED_NUMERIC = ("open", "high", "low", "close", "vol", "amount")
-
-
-def date_key(value: Any) -> str:
-    text = str(value)
-    fmt = "%Y-%m-%d" if "-" in text else "%Y%m%d"
-    parsed = datetime.strptime(text, fmt)
-    if parsed.strftime(fmt) != text:
-        raise ValueError("invalid_date_format")
-    return parsed.strftime("%Y%m%d")
 
 
 def parse_timestamp(value: str) -> datetime:
@@ -28,20 +21,29 @@ def parse_timestamp(value: str) -> datetime:
     return parsed.astimezone(timezone.utc)
 
 
+# 默认以预测日北京时间零点为截止，并转换为 UTC 供统一比较。
 def default_cutoff(prediction_date: str) -> datetime:
     target = datetime.strptime(date_key(prediction_date), "%Y%m%d").date()
     return datetime.combine(target, time.min, MARKET_TZ).astimezone(timezone.utc)
 
 
+def session_close(day: str) -> datetime:
+    return datetime.combine(datetime.strptime(date_key(day), "%Y%m%d").date(), time(15), MARKET_TZ)
+
+
 def finite_number(value: Any, field: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"{field}_not_numeric")
-    result = float(value)
+    try:
+        result = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"{field}_not_finite") from exc
     if not math.isfinite(result):
         raise ValueError(f"{field}_not_finite")
     return result
 
 
+# 检查日线日期和数值质量，按预测日与收盘时点限制可见范围，并记录覆盖和错误。
 def validate_history(
     records: list[dict[str, Any]],
     prediction_date: str,
@@ -69,8 +71,7 @@ def validate_history(
         if day >= target:
             excluded_target_or_future += 1
             continue
-        close_time = datetime.combine(datetime.strptime(day, "%Y%m%d").date(), time(15), MARKET_TZ)
-        if close_time > cutoff:
+        if session_close(day) > cutoff:
             continue
         try:
             values = {field: finite_number(raw[field], field) for field in REQUIRED_NUMERIC}
@@ -94,6 +95,7 @@ def validate_history(
         errors.append("duplicate_trade_date")
     if len(accepted) < history_days:
         errors.append(f"insufficient_history:{len(accepted)}<{history_days}")
+    # 先过滤目标日及截止时点后才可见的行情，再截取历史窗口。
     selected = accepted[-history_days:]
     quality = {
         "status": "error" if errors else "warning" if warnings else "ok",

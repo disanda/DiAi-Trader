@@ -41,6 +41,7 @@ class NewsApiPool:
         self._next = 0
         self._lock = Lock()
 
+    # 统一读取进程环境和配置的环境文件，收集用于新闻请求的候选密钥。
     def _load(self) -> list[str]:
         values = read_env(self.env_path)
         values.update(os.environ)

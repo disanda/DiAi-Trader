@@ -94,6 +94,7 @@ class NewsTool:
                 raise ValueError("timestamp_timezone_required")
             return parsed.astimezone(timezone.utc)
 
+    # 逐条核对发布时间与已知更新时间，并保留接受或拒绝的审计依据。
     def _filter(self, items: list[Any], symbol: str, cutoff: datetime) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         accepted, audit, seen = [], [], set()
         limit = max(1, min(int(self.config.get("max_results", 8)), 20))

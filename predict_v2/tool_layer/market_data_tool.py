@@ -1,13 +1,11 @@
-"""Trusted market-data loading tool."""
-
+"""Prediction tool adapter over the same instrument history used by trading."""
 from __future__ import annotations
 
-import json
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
-from predict_v2.feature_layer.validation import default_cutoff, parse_timestamp, validate_history
+from predict_v2.tool_layer.forecast import ForecastTarget
+from agent.market_data import InstrumentHistory, SYMBOL_PATTERN
 
 
 class MarketDataTool:
@@ -16,22 +14,27 @@ class MarketDataTool:
     def __init__(self, project_root: Path, data_paths: dict[str, str]):
         self.project_root = project_root
         self.data_paths = data_paths
+        self._targets = {}
 
-    def run(self, asset_type: str, symbol: str, prediction_date: str,
-            cutoff_text: str | None, history_days: int) -> dict[str, Any]:
+    # 按资产类型确定本地行情目录，将单标的日线封装为 ForecastTarget。
+    def target(self, asset_type: str, symbol: str) -> ForecastTarget:
         if asset_type not in self.data_paths:
             raise ValueError("unsupported_asset_type")
-        directory = (self.project_root / self.data_paths[asset_type]).resolve()
-        path = directory / f"{symbol}.json"
-        if path.parent != directory or not path.is_file():
-            raise FileNotFoundError(f"market_data_not_found:{symbol}")
-        payload = json.loads(path.read_text(encoding="utf-8-sig"))
-        if not isinstance(payload, dict) or not isinstance(payload.get("records"), list):
-            raise ValueError("invalid_market_data_file")
-        cutoff = parse_timestamp(cutoff_text) if cutoff_text else default_cutoff(prediction_date)
-        rows, quality = validate_history(payload["records"], prediction_date, cutoff, history_days, symbol)
-        name = next((str(row.get("name")) for row in reversed(payload["records"]) if row.get("name")), symbol)
-        return {"symbol": symbol, "name": name, "asset_type": asset_type,
-                "prediction_date": str(prediction_date).replace("-", ""),
-                "cutoff": cutoff.isoformat(), "rows": rows, "data_quality": quality,
-                "source_path": str(path.relative_to(self.project_root))}
+        key = asset_type, symbol
+        if key not in self._targets:
+            directory = self.project_root / self.data_paths[asset_type]
+            self._targets[key] = ForecastTarget(asset_type, InstrumentHistory.read(directory, symbol))
+        return self._targets[key]
+
+    def trading_dates(self, asset_type: str, symbol: str) -> set[str]:
+        return self.target(asset_type, symbol).history.trading_dates()
+
+    # 预测输入通过目标对象按日期和截止时间截取历史数据。
+    def run(self, asset_type: str, symbol: str, prediction_date: str,
+            cutoff_text: str | None, history_days: int) -> dict:
+        return self.target(asset_type, symbol).history_before(prediction_date, cutoff_text, history_days)
+
+    # 按目标日读取可核验的真实行情，历史复盘可额外限制其可见时点。
+    def actual(self, asset_type: str, symbol: str, prediction_date: str,
+               cutoff: datetime | None = None) -> dict | None:
+        return self.target(asset_type, symbol).actual(prediction_date, cutoff)

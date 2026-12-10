@@ -15,6 +15,7 @@ def _std(values: list[float]) -> float:
     return statistics.pstdev(values)
 
 
+# 把日收益逐日复利为净值，跟踪历史峰值并保留相对峰值的最大跌幅。
 def _max_drawdown(returns: list[float]) -> float:
     wealth = peak = 1.0
     worst = 0.0
@@ -34,6 +35,7 @@ def compute_return_features(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "units": "All return, volatility, range and deviation fields are percentage points.",
         "history_sessions": len(rows),
     }
+    # 累计收益比较窗口两端的收盘价，波动和回撤使用窗口内逐日收益。
     for window in (1, 3, 5, 10, 20, 60):
         output[f"return_{window}d_pct"] = 100 * (closes[-1] / closes[-window - 1] - 1) if len(closes) > window else None
     for window in (5, 10, 20, 60):
@@ -68,6 +70,7 @@ def compute_return_features(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def compact_return_bars(rows: list[dict[str, Any]], count: int) -> list[dict[str, Any]]:
+    # 多取一根作为首条压缩记录的前收和前一日成交量基准。
     selected = rows[-(count + 1):]
     compact = []
     for previous, current in zip(selected, selected[1:]):
@@ -83,6 +86,7 @@ def compact_return_bars(rows: list[dict[str, Any]], count: int) -> list[dict[str
     return compact[-count:]
 
 
+# 从最近的收益向过去回溯，遇到平盘或反向即停止；极端情况下会检查整个历史窗口。
 def _streak(values: list[float], sign: int) -> int:
     count = 0
     for value in reversed(values):
@@ -101,6 +105,7 @@ def _correlation(left: list[float], right: list[float]) -> float | None:
     return numerator / denominator if denominator else None
 
 
+# 将最近 20 个日收益与同日成交量变化逐一配对；计算量变需要 21 个成交量值。
 def _price_volume_correlation(returns: list[float], volumes: list[float]) -> float | None:
     if len(returns) != 20 or len(volumes) != 21 or any(value == 0 for value in volumes[:-1]):
         return None

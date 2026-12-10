@@ -8,6 +8,7 @@ from typing import Any
 def derive_signals(features: dict[str, Any]) -> list[dict[str, Any]]:
     signals = []
 
+    # 强度是限制在 0–1 的规则评分，evidence 保留触发规则的指标数值。
     def add(signal_id: str, family: str, direction: str, strength: float, evidence: dict[str, Any]):
         signals.append({"signal_id": signal_id, "family": family, "direction": direction,
                         "strength": round(max(0.0, min(1.0, strength)), 4), "evidence": evidence})
