@@ -1,0 +1,1059 @@
+{
+  "agent_name": "deepseek-flash-v4.1",
+  "prediction_date": "20261126",
+  "model_name": "deepseek-flash",
+  "lookback_days": 120,
+  "generated_at": "2026-12-04T10:28:21.683368+00:00",
+  "prompt_profile": "balanced",
+  "predictions": [
+    {
+      "ts_code": "000001.SH",
+      "name": "上证指数",
+      "asset_type": "index",
+      "as_of_date": "20261125",
+      "data_quality": {
+        "status": "ok",
+        "errors": [],
+        "warnings": [],
+        "input_count": 461,
+        "selected_count": 120,
+        "excluded_target_or_future": 2,
+        "coverage_start": "20260602",
+        "coverage_end": "20261125",
+        "missing_sessions_checked": false,
+        "note": "Exchange calendar not supplied; internal gaps cannot be proven absent."
+      },
+      "feature_summary": {
+        "schema_version": "feature-report-2.0",
+        "coverage": {
+          "sessions": 120,
+          "start": "20260602",
+          "end": "20261125"
+        },
+        "features": {
+          "schema_version": "return-features-2.0",
+          "units": "All return, volatility, range and deviation fields are percentage points.",
+          "history_sessions": 120,
+          "return_1d_pct": -2.026274378310211,
+          "return_3d_pct": -1.6221437311733755,
+          "return_5d_pct": -3.103880262833958,
+          "return_10d_pct": -5.547213111796667,
+          "return_20d_pct": -5.568412892559649,
+          "return_60d_pct": -10.617844207022953,
+          "mean_return_5d_pct": -0.6247660150455814,
+          "volatility_5d_pct": 0.8749702114063774,
+          "downside_volatility_5d_pct": 1.0665245374625163,
+          "max_drawdown_5d_pct": -3.103880262833969,
+          "close_vs_mean_5d_pct": -1.6568352441710177,
+          "mean_return_10d_pct": -0.5668613886319884,
+          "volatility_10d_pct": 0.6624350084390871,
+          "downside_volatility_10d_pct": 0.8660908426462657,
+          "max_drawdown_10d_pct": -5.547213111796678,
+          "close_vs_mean_10d_pct": -2.7298655586039833,
+          "mean_return_20d_pct": -0.28186023850125974,
+          "volatility_20d_pct": 0.9171511861917117,
+          "downside_volatility_20d_pct": 0.7785591282600144,
+          "max_drawdown_20d_pct": -5.784454036545994,
+          "close_vs_mean_20d_pct": -3.7886599937093313,
+          "mean_return_60d_pct": -0.1836372165243603,
+          "volatility_60d_pct": 0.8080444915134325,
+          "downside_volatility_60d_pct": 0.6841851688862411,
+          "max_drawdown_60d_pct": -12.789517993888055,
+          "close_vs_mean_60d_pct": -7.760447731036368,
+          "gap_return_pct": -0.7265618962896125,
+          "intraday_return_pct": -1.3092248106314264,
+          "high_excursion_pct": -0.6209274603709458,
+          "low_excursion_pct": -2.246584022509035,
+          "range_pct": 1.6256565621380878,
+          "volume_change_pct": -4.247974053240721,
+          "volume_relative_20": 0.9837199490523201,
+          "rsi_14_simple": 15.797924299489608,
+          "positive_session_ratio_20": 0.45,
+          "return_skew_20": 0.605828042238742,
+          "return_autocorrelation_20": -0.23474232967750747,
+          "price_volume_correlation_20": 0.15268489328426013,
+          "consecutive_up": 0,
+          "consecutive_down": 1
+        },
+        "signals": [
+          {
+            "signal_id": "trend_20d",
+            "family": "trend",
+            "direction": "negative",
+            "strength": 0.5568,
+            "evidence": {
+              "return_20d_pct": -5.568412892559649
+            }
+          },
+          {
+            "signal_id": "multi_horizon_alignment",
+            "family": "trend",
+            "direction": "negative",
+            "strength": 0.5782,
+            "evidence": {
+              "return_5d_pct": -3.103880262833958,
+              "return_20d_pct": -5.568412892559649
+            }
+          },
+          {
+            "signal_id": "volatility_regime",
+            "family": "risk",
+            "direction": "neutral",
+            "strength": 0.1834,
+            "evidence": {
+              "volatility_20d_pct": 0.9171511861917117
+            }
+          },
+          {
+            "signal_id": "volume_confirmation",
+            "family": "volume",
+            "direction": "neutral",
+            "strength": 0.0163,
+            "evidence": {
+              "volume_relative_20": 0.9837199490523201,
+              "return_1d_pct": -2.026274378310211
+            }
+          },
+          {
+            "signal_id": "rsi_extreme",
+            "family": "mean_reversion",
+            "direction": "positive",
+            "strength": 0.684,
+            "evidence": {
+              "rsi_14_simple": 15.797924299489608
+            }
+          }
+        ],
+        "input_sha256": "648704d4bf5757783cad19da74dae3c53b26622c14b6fad34803daf9607ba451"
+      },
+      "run_id": "e6fa81e8233e46a594e4f9a246abbf3b",
+      "prediction": {
+        "open": 3468.0,
+        "high": 3508.0,
+        "low": 3447.0,
+        "close": 3494.0,
+        "direction": "up",
+        "candle_class": "up",
+        "confidence": 54.0,
+        "confidence_probability": 0.54,
+        "expected_pct_change": 0.5042557971956406,
+        "reference_close": 3476.4697,
+        "rationale": "证据冲突明显：趋势/动量（20 日与 5 日同向为负、MACD 扩张、价在均线下方）指向继续下探；偏离与情绪（跌破布林下轨 0.68%、RSI 26.5、J 值 6.7、20 日收益自相关 -0.23、收益偏度 +0.61）指向技术性反抽。样本内规律支持前者让位于后者：近月 10/22-10/23（跳空低开 -0.94% 后当日反弹 +0.89%）、10/30→11/02、11/06→11/09、11/20→11/23 均在大跌次日出现修复，说明该指数在无外部利空时倾向快速消化超卖。因此选择\"低开后修复\"路径，但缩量下跌与 3500-3530 上方套牢区限制反弹高度，故置信度仅 0.54，若开盘直接跌破 3447 则反弹假设失效。",
+        "market_analysis": "上证指数处于中期下行通道：20 日 -5.57%、60 日 -10.62%，价格连续位于 SMA20（3613.37）与 EMA20（3609.16）下方，MACD DIF -57.33、柱 -15.31 继续扩大，趋势与多周期动量信号一致偏空。但短线偏离已达极端：收盘 3476.47 低于布林下轨 3500.23 约 0.68%，RSI14 降至 26.5（特征口径 15.8），KDJ 的 J 值 6.7，5 日跌幅 -3.10% 且 20 日收盘较均线低 3.79%，均值回归信号强度 0.684 高于趋势信号（0.5568/0.5782）。量价方面 11/25 成交额缩至 6527 亿、量比 20 日 0.98，属缩量下跌而非放量恐慌，缺少典型的底部换手确认。11/23 低点 3476.65 与当日收盘几乎重合，构成短线支撑测试。新闻上下文不可用（news_disabled），事件层面无增量信息可定价。"
+      },
+      "previous_verified_prediction": {
+        "prediction_date": "20261125",
+        "prediction": "up",
+        "predicted_ohlc": {
+          "open": 3543.5,
+          "high": 3570.0,
+          "low": 3528.5,
+          "close": 3559.0
+        },
+        "actual": {
+          "trade_date": "20261125",
+          "open": 3522.5883,
+          "high": 3526.3366,
+          "low": 3468.6523,
+          "close": 3476.4697,
+          "pct_chg": -2.026274378310216,
+          "direction": "down",
+          "candle_class": "strong_down"
+        },
+        "verification": {
+          "direction_correct": false,
+          "candle_correct": false
+        }
+      },
+      "report": {
+        "reflection": "上一轮预测 20261125 为 UP（O3543.5/H3570/L3528.5/C3559），实际开 3522.59、高 3526.34、低 3468.65、收 3476.47（-2.03%，strong_down），方向与K线形态双错。错因：把 11/20-11/24 的浅回抽误判为企稳，低估了空头动能扩散（MACD 柱持续放大、收盘失守布林下轨）且当日量为缩量非恐慌抛售；同时未重视 11/25 跳空低开后单边走弱的日内结构（收在当日低点附近，仅高 7.8 点）。本轮据此把\"超卖反弹\"权重下调，改为只在极端偏离下做低仓位反弹假设。",
+        "situation": "上证指数处于中期下行通道：20 日 -5.57%、60 日 -10.62%，价格连续位于 SMA20（3613.37）与 EMA20（3609.16）下方，MACD DIF -57.33、柱 -15.31 继续扩大，趋势与多周期动量信号一致偏空。但短线偏离已达极端：收盘 3476.47 低于布林下轨 3500.23 约 0.68%，RSI14 降至 26.5（特征口径 15.8），KDJ 的 J 值 6.7，5 日跌幅 -3.10% 且 20 日收盘较均线低 3.79%，均值回归信号强度 0.684 高于趋势信号（0.5568/0.5782）。量价方面 11/25 成交额缩至 6527 亿、量比 20 日 0.98，属缩量下跌而非放量恐慌，缺少典型的底部换手确认。11/23 低点 3476.65 与当日收盘几乎重合，构成短线支撑测试。新闻上下文不可用（news_disabled），事件层面无增量信息可定价。",
+        "thinking": "证据冲突明显：趋势/动量（20 日与 5 日同向为负、MACD 扩张、价在均线下方）指向继续下探；偏离与情绪（跌破布林下轨 0.68%、RSI 26.5、J 值 6.7、20 日收益自相关 -0.23、收益偏度 +0.61）指向技术性反抽。样本内规律支持前者让位于后者：近月 10/22-10/23（跳空低开 -0.94% 后当日反弹 +0.89%）、10/30→11/02、11/06→11/09、11/20→11/23 均在大跌次日出现修复，说明该指数在无外部利空时倾向快速消化超卖。因此选择\"低开后修复\"路径，但缩量下跌与 3500-3530 上方套牢区限制反弹高度，故置信度仅 0.54，若开盘直接跌破 3447 则反弹假设失效。",
+        "direction_note": "极端超卖叠加缩量而非放量恐慌，预计下一交易日低开后技术性修复，收盘小幅高于 3476.47。",
+        "viewpoints": [
+          "趋势与动量仍偏空：收盘位于 SMA20/EMA20 下方约 3.8%，MACD DIF -57.33、柱状 -15.31 继续放大，20 日与 5 日跌幅同向为负（趋势、多周期信号强度 0.56、0.58）。",
+          "偏离度达到统计极端：收盘 3476.47 低于布林下轨 3500.23 约 0.68%，RSI14 26.5（特征口径 15.8）、KDJ J 值 6.7，20 日收盘较均线低 3.79%，均值回归信号强度 0.684 为当前最强单信号。",
+          "量价未确认底部：11/25 成交额缩至 6527 亿、量比 20 日 0.98、量能环比 -4.25%，属缩量下跌，缺乏放量换手，反弹更可能是修复而非反转。",
+          "支撑位恰好被测试：11/23 低点 3476.65 与 11/25 收盘 3476.47 几乎重合，短线在此止跌并向上试探 3500-3510（布林下轨与 5 日均线区）概率略高。",
+          "不确定性与条件依赖：若开盘直接跌破 3447 或再度放量下行，超卖修复逻辑作废；反之若开盘平开并站上 3490，则日内有望回补 11/25 跳空缺口 3522.59 附近，故置信度控制在 0.54。"
+        ],
+        "markdown": "# 000001.SH · 20261126\n\n## 上一轮复盘\n\n上一轮预测 20261125 为 UP（O3543.5/H3570/L3528.5/C3559），实际开 3522.59、高 3526.34、低 3468.65、收 3476.47（-2.03%，strong_down），方向与K线形态双错。错因：把 11/20-11/24 的浅回抽误判为企稳，低估了空头动能扩散（MACD 柱持续放大、收盘失守布林下轨）且当日量为缩量非恐慌抛售；同时未重视 11/25 跳空低开后单边走弱的日内结构（收在当日低点附近，仅高 7.8 点）。本轮据此把\"超卖反弹\"权重下调，改为只在极端偏离下做低仓位反弹假设。\n\n## 市场形势\n\n上证指数处于中期下行通道：20 日 -5.57%、60 日 -10.62%，价格连续位于 SMA20（3613.37）与 EMA20（3609.16）下方，MACD DIF -57.33、柱 -15.31 继续扩大，趋势与多周期动量信号一致偏空。但短线偏离已达极端：收盘 3476.47 低于布林下轨 3500.23 约 0.68%，RSI14 降至 26.5（特征口径 15.8），KDJ 的 J 值 6.7，5 日跌幅 -3.10% 且 20 日收盘较均线低 3.79%，均值回归信号强度 0.684 高于趋势信号（0.5568/0.5782）。量价方面 11/25 成交额缩至 6527 亿、量比 20 日 0.98，属缩量下跌而非放量恐慌，缺少典型的底部换手确认。11/23 低点 3476.65 与当日收盘几乎重合，构成短线支撑测试。新闻上下文不可用（news_disabled），事件层面无增量信息可定价。\n\n## 预测依据\n\n证据冲突明显：趋势/动量（20 日与 5 日同向为负、MACD 扩张、价在均线下方）指向继续下探；偏离与情绪（跌破布林下轨 0.68%、RSI 26.5、J 值 6.7、20 日收益自相关 -0.23、收益偏度 +0.61）指向技术性反抽。样本内规律支持前者让位于后者：近月 10/22-10/23（跳空低开 -0.94% 后当日反弹 +0.89%）、10/30→11/02、11/06→11/09、11/20→11/23 均在大跌次日出现修复，说明该指数在无外部利空时倾向快速消化超卖。因此选择\"低开后修复\"路径，但缩量下跌与 3500-3530 上方套牢区限制反弹高度，故置信度仅 0.54，若开盘直接跌破 3447 则反弹假设失效。\n\n## 五条观点\n\n- 趋势与动量仍偏空：收盘位于 SMA20/EMA20 下方约 3.8%，MACD DIF -57.33、柱状 -15.31 继续放大，20 日与 5 日跌幅同向为负（趋势、多周期信号强度 0.56、0.58）。\n- 偏离度达到统计极端：收盘 3476.47 低于布林下轨 3500.23 约 0.68%，RSI14 26.5（特征口径 15.8）、KDJ J 值 6.7，20 日收盘较均线低 3.79%，均值回归信号强度 0.684 为当前最强单信号。\n- 量价未确认底部：11/25 成交额缩至 6527 亿、量比 20 日 0.98、量能环比 -4.25%，属缩量下跌，缺乏放量换手，反弹更可能是修复而非反转。\n- 支撑位恰好被测试：11/23 低点 3476.65 与 11/25 收盘 3476.47 几乎重合，短线在此止跌并向上试探 3500-3510（布林下轨与 5 日均线区）概率略高。\n- 不确定性与条件依赖：若开盘直接跌破 3447 或再度放量下行，超卖修复逻辑作废；反之若开盘平开并站上 3490，则日内有望回补 11/25 跳空缺口 3522.59 附近，故置信度控制在 0.54。\n\n## 方向判断\n\n极端超卖叠加缩量而非放量恐慌，预计下一交易日低开后技术性修复，收盘小幅高于 3476.47。\n"
+      },
+      "model_attempts": [
+        {
+          "step": 1,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:28:21.685376+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 4528,
+            "completion_tokens": 162,
+            "total_tokens": 4690
+          },
+          "latency_ms": 953,
+          "tools": [
+            "get_daily_bars",
+            "calculate_ta_indicators"
+          ]
+        },
+        {
+          "step": 2,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:28:22.638005+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 9731,
+            "completion_tokens": 1871,
+            "total_tokens": 11602
+          },
+          "latency_ms": 10640,
+          "tools": [
+            "math_calculate",
+            "math_calculate"
+          ]
+        },
+        {
+          "step": 3,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:28:33.282618+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 11636,
+            "completion_tokens": 1280,
+            "total_tokens": 12916
+          },
+          "latency_ms": 6922,
+          "tools": [
+            "submit_prediction"
+          ]
+        }
+      ],
+      "news_status": "disabled",
+      "news_audit": [],
+      "news_context": null,
+      "prompt_sha256": "eaea85f94ade01eb0423000cedd5ad0b231f77cb46d6a12df031377c2062b6b3",
+      "actual": {
+        "trade_date": "20261126",
+        "open": 3490.1446,
+        "high": 3497.8092,
+        "low": 3455.036,
+        "close": 3476.8816,
+        "pct_chg": 0.011848226377467339,
+        "direction": "up",
+        "candle_class": "up"
+      },
+      "verification": {
+        "direction_correct": true,
+        "candle_correct": true
+      }
+    },
+    {
+      "ts_code": "399001.SZ",
+      "name": "深证成指",
+      "asset_type": "index",
+      "as_of_date": "20261125",
+      "data_quality": {
+        "status": "ok",
+        "errors": [],
+        "warnings": [],
+        "input_count": 461,
+        "selected_count": 120,
+        "excluded_target_or_future": 2,
+        "coverage_start": "20260602",
+        "coverage_end": "20261125",
+        "missing_sessions_checked": false,
+        "note": "Exchange calendar not supplied; internal gaps cannot be proven absent."
+      },
+      "feature_summary": {
+        "schema_version": "feature-report-2.0",
+        "coverage": {
+          "sessions": 120,
+          "start": "20260602",
+          "end": "20261125"
+        },
+        "features": {
+          "schema_version": "return-features-2.0",
+          "units": "All return, volatility, range and deviation fields are percentage points.",
+          "history_sessions": 120,
+          "return_1d_pct": -3.23542441864465,
+          "return_3d_pct": -1.6578272166659858,
+          "return_5d_pct": -5.376059406506084,
+          "return_10d_pct": -11.443477278444359,
+          "return_20d_pct": -12.087536984732461,
+          "return_60d_pct": -26.622643501112965,
+          "mean_return_5d_pct": -1.080477694387525,
+          "volatility_5d_pct": 1.9230600082532043,
+          "downside_volatility_5d_pct": 2.0298683885857254,
+          "max_drawdown_5d_pct": -5.376059406506084,
+          "close_vs_mean_5d_pct": -2.6487267349848964,
+          "mean_return_10d_pct": -1.1959704673427973,
+          "volatility_10d_pct": 1.5410862581395897,
+          "downside_volatility_10d_pct": 1.8517084794243188,
+          "max_drawdown_10d_pct": -11.443477278444359,
+          "close_vs_mean_10d_pct": -4.809243514156048,
+          "mean_return_20d_pct": -0.6223774332894016,
+          "volatility_20d_pct": 1.9853603024929751,
+          "downside_volatility_20d_pct": 1.709645827717385,
+          "max_drawdown_20d_pct": -12.087536984732495,
+          "close_vs_mean_20d_pct": -7.285313394175086,
+          "mean_return_60d_pct": -0.5014886136569463,
+          "volatility_60d_pct": 1.6174527757845332,
+          "downside_volatility_60d_pct": 1.4162937111514842,
+          "max_drawdown_60d_pct": -28.20524970403686,
+          "close_vs_mean_60d_pct": -17.653988932432576,
+          "gap_return_pct": -1.4525687379635555,
+          "intraday_return_pct": -1.809134604371887,
+          "high_excursion_pct": -0.20385177559187895,
+          "low_excursion_pct": -3.23542441864465,
+          "range_pct": 3.0315726430527743,
+          "volume_change_pct": -12.056379967881591,
+          "volume_relative_20": 0.8712638530572017,
+          "rsi_14_simple": 20.03986640233308,
+          "positive_session_ratio_20": 0.35,
+          "return_skew_20": 0.5467469003205915,
+          "return_autocorrelation_20": -0.008218924356409701,
+          "price_volume_correlation_20": 0.23306241018771673,
+          "consecutive_up": 0,
+          "consecutive_down": 2
+        },
+        "signals": [
+          {
+            "signal_id": "trend_20d",
+            "family": "trend",
+            "direction": "negative",
+            "strength": 1.0,
+            "evidence": {
+              "return_20d_pct": -12.087536984732461
+            }
+          },
+          {
+            "signal_id": "multi_horizon_alignment",
+            "family": "trend",
+            "direction": "negative",
+            "strength": 1.0,
+            "evidence": {
+              "return_5d_pct": -5.376059406506084,
+              "return_20d_pct": -12.087536984732461
+            }
+          },
+          {
+            "signal_id": "volatility_regime",
+            "family": "risk",
+            "direction": "neutral",
+            "strength": 0.3971,
+            "evidence": {
+              "volatility_20d_pct": 1.9853603024929751
+            }
+          },
+          {
+            "signal_id": "volume_confirmation",
+            "family": "volume",
+            "direction": "neutral",
+            "strength": 0.1287,
+            "evidence": {
+              "volume_relative_20": 0.8712638530572017,
+              "return_1d_pct": -3.23542441864465
+            }
+          },
+          {
+            "signal_id": "rsi_extreme",
+            "family": "mean_reversion",
+            "direction": "positive",
+            "strength": 0.5992,
+            "evidence": {
+              "rsi_14_simple": 20.03986640233308
+            }
+          },
+          {
+            "signal_id": "drawdown_risk",
+            "family": "risk",
+            "direction": "negative",
+            "strength": 0.6044,
+            "evidence": {
+              "max_drawdown_20d_pct": -12.087536984732495
+            }
+          }
+        ],
+        "input_sha256": "7c843c23d9b318ef5ddbbf98924cd4ae275014c4b74e25db0b35807b601f5686"
+      },
+      "run_id": "e6fa81e8233e46a594e4f9a246abbf3b",
+      "prediction": {
+        "open": 10046.0,
+        "high": 10295.0,
+        "low": 9975.0,
+        "close": 10240.0,
+        "direction": "up",
+        "candle_class": "strong_up",
+        "confidence": 54.0,
+        "confidence_probability": 0.54,
+        "expected_pct_change": 1.52329256138737,
+        "reference_close": 10086.3553,
+        "rationale": "方向依据来自三组相互冲突的证据：（1）趋势与动量仍空——20/60 日收益、MACD 柱状体扩张、连续下跌，支持续跌；（2）超卖与位置偏多——收盘跌破 BOLL 下轨、RSI 20-28、KDJ 极低位、跌至 10086 逼近 10000 整数关口；（3）量价背离偏多——跌 3.24% 而量能缩 12%、量比 0.87，抛压未放大。历史类比：20261022 与 20261120 两次收在全天低点后，次日均低开再放量反包收阳（+2.8%、+1.93%），说明极弱收盘后更易出现低开高走的修复。因此取\"低开-探底-收复\"路径：开 10046（-0.40%）、低 9975（跌破 10000 后回升）、高 10295（不破前一日 10402）、收 10240（+1.52%），日内振幅 3.17% 与 ATR（3.0%）一致。置信度仅 0.54：MACD 柱状体仍在扩大、60 日趋势极强，若次日直接放量收在 10000 下方，则本轮反弹假设失效，反转可能只体现为长下影。",
+        "market_analysis": "深证成指收于 10086.36，处于 60 日 -26.6%、20 日 -12.1% 的深度下行趋势中，且当日收在全天最低点（low_excursion=-3.24%），连跌 2 日、20 日正收益日占比仅 0.35。技术面：收盘 10086 低于 BOLL 下轨 10112，RSI 约 20-28（工具与特征口径均属极端超卖），MACD DIF -450.7/DEA -430.6、柱状体由 -11.7 扩至 -40.3，短线动量仍偏空；KDJ 低位钝化（K 11.5、J 2.8）。ATR 302.8（约 3.0%），量能 1.587 亿手、相对 20 日均量 0.87，下跌未获放量确认，属缩量杀跌而非恐慌放量。关键位置：10000 整数关口与当日低点 10086 构成近端支撑，上方 10400-10440（前一日高点/跳空区）为压力。新闻上下文禁用，事件面无法作为证据，估值数据不可用。"
+      },
+      "previous_verified_prediction": {
+        "prediction_date": "20261125",
+        "prediction": "down",
+        "predicted_ohlc": {
+          "open": 10382.0,
+          "high": 10492.0,
+          "low": 10245.0,
+          "close": 10300.0
+        },
+        "actual": {
+          "trade_date": "20261125",
+          "open": 10272.1931,
+          "high": 10402.3544,
+          "low": 10086.3553,
+          "close": 10086.3553,
+          "pct_chg": -3.235424418644653,
+          "direction": "down",
+          "candle_class": "strong_down"
+        },
+        "verification": {
+          "direction_correct": true,
+          "candle_correct": true
+        }
+      },
+      "report": {
+        "reflection": "上一轮（20261125）给出 DOWN、收盘 10300、区间 10245-10492，实际开 10272.19、高 10402.35、低/收 10086.36、跌 3.24%，方向与强阴线形态均判对，但高开幅度与收盘位被低估，预测收盘较实际高约 2.1%，说明在加速下跌段用\"温和回落\"幅度不够，应向动量方向放大波动假设。本轮沿用上一轮教训：承认下行趋势强度，但把日内极端超卖与尾部反转纳入区间。",
+        "situation": "深证成指收于 10086.36，处于 60 日 -26.6%、20 日 -12.1% 的深度下行趋势中，且当日收在全天最低点（low_excursion=-3.24%），连跌 2 日、20 日正收益日占比仅 0.35。技术面：收盘 10086 低于 BOLL 下轨 10112，RSI 约 20-28（工具与特征口径均属极端超卖），MACD DIF -450.7/DEA -430.6、柱状体由 -11.7 扩至 -40.3，短线动量仍偏空；KDJ 低位钝化（K 11.5、J 2.8）。ATR 302.8（约 3.0%），量能 1.587 亿手、相对 20 日均量 0.87，下跌未获放量确认，属缩量杀跌而非恐慌放量。关键位置：10000 整数关口与当日低点 10086 构成近端支撑，上方 10400-10440（前一日高点/跳空区）为压力。新闻上下文禁用，事件面无法作为证据，估值数据不可用。",
+        "thinking": "方向依据来自三组相互冲突的证据：（1）趋势与动量仍空——20/60 日收益、MACD 柱状体扩张、连续下跌，支持续跌；（2）超卖与位置偏多——收盘跌破 BOLL 下轨、RSI 20-28、KDJ 极低位、跌至 10086 逼近 10000 整数关口；（3）量价背离偏多——跌 3.24% 而量能缩 12%、量比 0.87，抛压未放大。历史类比：20261022 与 20261120 两次收在全天低点后，次日均低开再放量反包收阳（+2.8%、+1.93%），说明极弱收盘后更易出现低开高走的修复。因此取\"低开-探底-收复\"路径：开 10046（-0.40%）、低 9975（跌破 10000 后回升）、高 10295（不破前一日 10402）、收 10240（+1.52%），日内振幅 3.17% 与 ATR（3.0%）一致。置信度仅 0.54：MACD 柱状体仍在扩大、60 日趋势极强，若次日直接放量收在 10000 下方，则本轮反弹假设失效，反转可能只体现为长下影。",
+        "direction_note": "极端超卖叠加缩量杀跌与历史\"低开高走\"样本，判断次日探底回升、收盘高于 10086.36。",
+        "viewpoints": [
+          "趋势与动量仍为负：20 日 -12.1%、60 日 -26.6%，MACD DIF -450.7 且柱状体由 -11.7 扩大至 -40.3，支持继续下行。",
+          "超卖与位置构成反向力量：收盘 10086.36 低于 BOLL 下轨 10112.17，RSI 约 20-28、KDJ 的 J 值 2.8，属极端超卖区。",
+          "量价出现背离：当日跌 3.24% 但成交额/量能缩 12%，量比 0.87，下跌未获放量确认，抛压有衰竭迹象。",
+          "历史形态支持低开高走：20261022、20261120 两次收于全天最低后，次日均低开探底再收阳（+2.8%、+1.93%）。",
+          "关键位与波动约束：下方 10000 整数关口为主要支撑，上方 10400-10440 为压力，ATR 302.8（3.0%）给出约 9975-10295 的合理日内区间。"
+        ],
+        "markdown": "# 399001.SZ · 20261126\n\n## 上一轮复盘\n\n上一轮（20261125）给出 DOWN、收盘 10300、区间 10245-10492，实际开 10272.19、高 10402.35、低/收 10086.36、跌 3.24%，方向与强阴线形态均判对，但高开幅度与收盘位被低估，预测收盘较实际高约 2.1%，说明在加速下跌段用\"温和回落\"幅度不够，应向动量方向放大波动假设。本轮沿用上一轮教训：承认下行趋势强度，但把日内极端超卖与尾部反转纳入区间。\n\n## 市场形势\n\n深证成指收于 10086.36，处于 60 日 -26.6%、20 日 -12.1% 的深度下行趋势中，且当日收在全天最低点（low_excursion=-3.24%），连跌 2 日、20 日正收益日占比仅 0.35。技术面：收盘 10086 低于 BOLL 下轨 10112，RSI 约 20-28（工具与特征口径均属极端超卖），MACD DIF -450.7/DEA -430.6、柱状体由 -11.7 扩至 -40.3，短线动量仍偏空；KDJ 低位钝化（K 11.5、J 2.8）。ATR 302.8（约 3.0%），量能 1.587 亿手、相对 20 日均量 0.87，下跌未获放量确认，属缩量杀跌而非恐慌放量。关键位置：10000 整数关口与当日低点 10086 构成近端支撑，上方 10400-10440（前一日高点/跳空区）为压力。新闻上下文禁用，事件面无法作为证据，估值数据不可用。\n\n## 预测依据\n\n方向依据来自三组相互冲突的证据：（1）趋势与动量仍空——20/60 日收益、MACD 柱状体扩张、连续下跌，支持续跌；（2）超卖与位置偏多——收盘跌破 BOLL 下轨、RSI 20-28、KDJ 极低位、跌至 10086 逼近 10000 整数关口；（3）量价背离偏多——跌 3.24% 而量能缩 12%、量比 0.87，抛压未放大。历史类比：20261022 与 20261120 两次收在全天低点后，次日均低开再放量反包收阳（+2.8%、+1.93%），说明极弱收盘后更易出现低开高走的修复。因此取\"低开-探底-收复\"路径：开 10046（-0.40%）、低 9975（跌破 10000 后回升）、高 10295（不破前一日 10402）、收 10240（+1.52%），日内振幅 3.17% 与 ATR（3.0%）一致。置信度仅 0.54：MACD 柱状体仍在扩大、60 日趋势极强，若次日直接放量收在 10000 下方，则本轮反弹假设失效，反转可能只体现为长下影。\n\n## 五条观点\n\n- 趋势与动量仍为负：20 日 -12.1%、60 日 -26.6%，MACD DIF -450.7 且柱状体由 -11.7 扩大至 -40.3，支持继续下行。\n- 超卖与位置构成反向力量：收盘 10086.36 低于 BOLL 下轨 10112.17，RSI 约 20-28、KDJ 的 J 值 2.8，属极端超卖区。\n- 量价出现背离：当日跌 3.24% 但成交额/量能缩 12%，量比 0.87，下跌未获放量确认，抛压有衰竭迹象。\n- 历史形态支持低开高走：20261022、20261120 两次收于全天最低后，次日均低开探底再收阳（+2.8%、+1.93%）。\n- 关键位与波动约束：下方 10000 整数关口为主要支撑，上方 10400-10440 为压力，ATR 302.8（3.0%）给出约 9975-10295 的合理日内区间。\n\n## 方向判断\n\n极端超卖叠加缩量杀跌与历史\"低开高走\"样本，判断次日探底回升、收盘高于 10086.36。\n"
+      },
+      "model_attempts": [
+        {
+          "step": 1,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:28:40.222549+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 4557,
+            "completion_tokens": 198,
+            "total_tokens": 4755
+          },
+          "latency_ms": 1547,
+          "tools": [
+            "get_daily_bars",
+            "calculate_ta_indicators"
+          ]
+        },
+        {
+          "step": 2,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:28:41.771193+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 10650,
+            "completion_tokens": 1072,
+            "total_tokens": 11722
+          },
+          "latency_ms": 5922,
+          "tools": [
+            "math_calculate",
+            "math_calculate"
+          ]
+        },
+        {
+          "step": 3,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:28:47.681033+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 11764,
+            "completion_tokens": 1284,
+            "total_tokens": 13048
+          },
+          "latency_ms": 7265,
+          "tools": [
+            "submit_prediction"
+          ]
+        }
+      ],
+      "news_status": "disabled",
+      "news_audit": [],
+      "news_context": null,
+      "prompt_sha256": "afdd53e19a26f6c73f568d85f96932691fc7f11bebc90be7783c78dc3c6be7a3",
+      "actual": {
+        "trade_date": "20261126",
+        "open": 10184.9369,
+        "high": 10235.4999,
+        "low": 9979.0563,
+        "close": 10084.0444,
+        "pct_chg": -0.022911150076168573,
+        "direction": "down",
+        "candle_class": "down"
+      },
+      "verification": {
+        "direction_correct": false,
+        "candle_correct": false
+      }
+    },
+    {
+      "ts_code": "399006.SZ",
+      "name": "创业板指",
+      "asset_type": "index",
+      "as_of_date": "20261125",
+      "data_quality": {
+        "status": "ok",
+        "errors": [],
+        "warnings": [],
+        "input_count": 461,
+        "selected_count": 120,
+        "excluded_target_or_future": 2,
+        "coverage_start": "20260602",
+        "coverage_end": "20261125",
+        "missing_sessions_checked": false,
+        "note": "Exchange calendar not supplied; internal gaps cannot be proven absent."
+      },
+      "feature_summary": {
+        "schema_version": "feature-report-2.0",
+        "coverage": {
+          "sessions": 120,
+          "start": "20260602",
+          "end": "20261125"
+        },
+        "features": {
+          "schema_version": "return-features-2.0",
+          "units": "All return, volatility, range and deviation fields are percentage points.",
+          "history_sessions": 120,
+          "return_1d_pct": -4.186517894604558,
+          "return_3d_pct": -1.2903280344522483,
+          "return_5d_pct": -5.538845298502249,
+          "return_10d_pct": -15.103940519127956,
+          "return_20d_pct": -17.123999908910115,
+          "return_60d_pct": -35.729981848794026,
+          "mean_return_5d_pct": -1.098840806399064,
+          "volatility_5d_pct": 2.612632998819016,
+          "downside_volatility_5d_pct": 2.4777357707383136,
+          "max_drawdown_5d_pct": -5.538845298502237,
+          "close_vs_mean_5d_pct": -2.9367471807528522,
+          "mean_return_10d_pct": -1.597449619955944,
+          "volatility_10d_pct": 2.299515084134956,
+          "downside_volatility_10d_pct": 2.61166505442645,
+          "max_drawdown_10d_pct": -15.103940519127946,
+          "close_vs_mean_10d_pct": -5.503694837007645,
+          "mean_return_20d_pct": -0.8899494548105685,
+          "volatility_20d_pct": 2.9964822922224768,
+          "downside_volatility_20d_pct": 2.531839739420073,
+          "max_drawdown_20d_pct": -17.123999908910093,
+          "close_vs_mean_20d_pct": -9.000224035902827,
+          "mean_return_60d_pct": -0.7062467935710163,
+          "volatility_60d_pct": 2.3592159573482454,
+          "downside_volatility_60d_pct": 2.013268514742028,
+          "max_drawdown_60d_pct": -37.13329364259859,
+          "close_vs_mean_60d_pct": -24.229094420861596,
+          "gap_return_pct": -2.0102640015494555,
+          "intraday_return_pct": -2.2208998431116456,
+          "high_excursion_pct": -0.21144415374115821,
+          "low_excursion_pct": -4.186517894604558,
+          "range_pct": 3.9750737408634014,
+          "volume_change_pct": -20.660932950501255,
+          "volume_relative_20": 0.8164470509198256,
+          "rsi_14_simple": 25.597876052368207,
+          "positive_session_ratio_20": 0.35,
+          "return_skew_20": 0.6145442832355432,
+          "return_autocorrelation_20": -0.02142180045039223,
+          "price_volume_correlation_20": 0.4416976290143826,
+          "consecutive_up": 0,
+          "consecutive_down": 2
+        },
+        "signals": [
+          {
+            "signal_id": "trend_20d",
+            "family": "trend",
+            "direction": "negative",
+            "strength": 1.0,
+            "evidence": {
+              "return_20d_pct": -17.123999908910115
+            }
+          },
+          {
+            "signal_id": "multi_horizon_alignment",
+            "family": "trend",
+            "direction": "negative",
+            "strength": 1.0,
+            "evidence": {
+              "return_5d_pct": -5.538845298502249,
+              "return_20d_pct": -17.123999908910115
+            }
+          },
+          {
+            "signal_id": "volatility_regime",
+            "family": "risk",
+            "direction": "negative",
+            "strength": 0.5993,
+            "evidence": {
+              "volatility_20d_pct": 2.9964822922224768
+            }
+          },
+          {
+            "signal_id": "volume_confirmation",
+            "family": "volume",
+            "direction": "neutral",
+            "strength": 0.1836,
+            "evidence": {
+              "volume_relative_20": 0.8164470509198256,
+              "return_1d_pct": -4.186517894604558
+            }
+          },
+          {
+            "signal_id": "rsi_extreme",
+            "family": "mean_reversion",
+            "direction": "positive",
+            "strength": 0.488,
+            "evidence": {
+              "rsi_14_simple": 25.597876052368207
+            }
+          },
+          {
+            "signal_id": "drawdown_risk",
+            "family": "risk",
+            "direction": "negative",
+            "strength": 0.8562,
+            "evidence": {
+              "max_drawdown_20d_pct": -17.123999908910093
+            }
+          }
+        ],
+        "input_sha256": "cf6bb543f2ca1157c8327ce1aeb5a6a4692bfef6fa8db851e1dbb716cee97c13"
+      },
+      "run_id": "e6fa81e8233e46a594e4f9a246abbf3b",
+      "prediction": {
+        "open": 2180.0,
+        "high": 2255.0,
+        "low": 2158.0,
+        "close": 2232.0,
+        "direction": "up",
+        "candle_class": "strong_up",
+        "confidence": 53.0,
+        "confidence_probability": 0.53,
+        "expected_pct_change": 2.217286197914001,
+        "reference_close": 2183.5837,
+        "rationale": "趋势/回撤/波动三组信号（趋势20日、多周期共振、回撤风险、波动率）全部指向下行且强度高，与“超卖反弹”信号（RSI+KDJ+贴近布林下轨）方向冲突；决定日内方向的关键是缩量（量比0.82、量能-20.7%）与收盘位于当日最低，这更像抛压阶段性耗尽而非加速出清，故短线偏向技术性反抽。但20日自相关≈0、趋势强度1.0，反弹持续性不可靠，因此置信度只给0.53；预测上冲后不排除先下探布林下轨2165下方（低点2158），上方2280-2297（11/23高点与11/24收盘）为强压力。",
+        "market_analysis": "创业板指处于中期明确下行通道：60日-35.7%、20日-17.1%、5日-5.5%，20日最大回撤-17.1%，收盘较20日均值低9.0%、较60日均值低24.2%，SMA20=2399.5、EMA20=2413.5均在价格上方约10%，趋势与多周期方向一致向下（两项趋势信号强度均为1.0）。但短线已进入超卖+缩量区间：RSI14=30.24（简易口径25.6）、KDJ的J值仅2.49、K=10.86，收盘2183.58刚好压在布林下轨2165.68上方，11/25成交较前日缩20.7%、量比仅0.82，属于“缩量破位”而非放量出清。日内结构剧烈：11/23跳空低开后收+3.08%、11/24跳空高开+3.88%却全数回吐收平、11/25再度跳空-2.01%并收在最低，显示多空在2200一带高频换手、承接与抛压都很极端，方向持续性差（20日收益自相关-0.02）。MACD柱刚回正3.03但DIF/DEA仍在-150附近，属超跌修复而非趋势反转。"
+      },
+      "previous_verified_prediction": {
+        "prediction_date": "20261125",
+        "prediction": "down",
+        "predicted_ohlc": {
+          "open": 2260.0,
+          "high": 2292.0,
+          "low": 2208.0,
+          "close": 2232.0
+        },
+        "actual": {
+          "trade_date": "20261125",
+          "open": 2233.1804,
+          "high": 2274.1754,
+          "low": 2183.5837,
+          "close": 2183.5837,
+          "pct_chg": -4.186517894604556,
+          "direction": "down",
+          "candle_class": "strong_down"
+        },
+        "verification": {
+          "direction_correct": true,
+          "candle_correct": true
+        }
+      },
+      "report": {
+        "reflection": "上一轮（20261125）判为 DOWN，预测 O2260/H2292/L2208/C2232，实际 O2233.18/H2274.18/L2183.58/C2183.58（-4.19%，strong_down）：方向与K线形态均正确，但实际跌势明显强于预期——开盘就比预测低27点，最低与收盘都击穿了我给出的2208支撑，说明对下跌动能与支撑脆弱性估计不足（当日缩量破位而非放量恐慌，说明卖压未集中释放）。本轮据此下调“反弹幅度”假设、保留更低的下探低点。",
+        "situation": "创业板指处于中期明确下行通道：60日-35.7%、20日-17.1%、5日-5.5%，20日最大回撤-17.1%，收盘较20日均值低9.0%、较60日均值低24.2%，SMA20=2399.5、EMA20=2413.5均在价格上方约10%，趋势与多周期方向一致向下（两项趋势信号强度均为1.0）。但短线已进入超卖+缩量区间：RSI14=30.24（简易口径25.6）、KDJ的J值仅2.49、K=10.86，收盘2183.58刚好压在布林下轨2165.68上方，11/25成交较前日缩20.7%、量比仅0.82，属于“缩量破位”而非放量出清。日内结构剧烈：11/23跳空低开后收+3.08%、11/24跳空高开+3.88%却全数回吐收平、11/25再度跳空-2.01%并收在最低，显示多空在2200一带高频换手、承接与抛压都很极端，方向持续性差（20日收益自相关-0.02）。MACD柱刚回正3.03但DIF/DEA仍在-150附近，属超跌修复而非趋势反转。",
+        "thinking": "趋势/回撤/波动三组信号（趋势20日、多周期共振、回撤风险、波动率）全部指向下行且强度高，与“超卖反弹”信号（RSI+KDJ+贴近布林下轨）方向冲突；决定日内方向的关键是缩量（量比0.82、量能-20.7%）与收盘位于当日最低，这更像抛压阶段性耗尽而非加速出清，故短线偏向技术性反抽。但20日自相关≈0、趋势强度1.0，反弹持续性不可靠，因此置信度只给0.53；预测上冲后不排除先下探布林下轨2165下方（低点2158），上方2280-2297（11/23高点与11/24收盘）为强压力。",
+        "direction_note": "超卖缩量破位后次日偏向技术性反弹收阳，但幅度受限、过程反复。",
+        "viewpoints": [
+          "趋势信号一致向下：20日-17.1%、60日-35.7%，SMA20/EMA20（2399.5/2413.5）远在价格上方，中期结构未修复。",
+          "短线超卖明显：RSI14≈30.2、KDJ的J值2.49、收盘2183.58贴近布林下轨2165.68，具备技术性反抽条件。",
+          "量价背离式下跌：11/25跌4.19%但成交缩20.7%、量比0.82，属缩量破位，抛压释放不充分但短期动能衰竭概率上升。",
+          "日内波动极端且方向持续性差（20日自相关-0.02）：11/23反转收涨3.08%、11/24高开低走全回吐、11/25跳空收最低，反弹幅度应保守估计。",
+          "关键位：下方2165-2158（布林下轨/新低延伸）为多空分水，上方2280-2297构成反抽强压力，次日大概率以4%左右振幅（ATR 96.25）在区间内震荡收阳。"
+        ],
+        "markdown": "# 399006.SZ · 20261126\n\n## 上一轮复盘\n\n上一轮（20261125）判为 DOWN，预测 O2260/H2292/L2208/C2232，实际 O2233.18/H2274.18/L2183.58/C2183.58（-4.19%，strong_down）：方向与K线形态均正确，但实际跌势明显强于预期——开盘就比预测低27点，最低与收盘都击穿了我给出的2208支撑，说明对下跌动能与支撑脆弱性估计不足（当日缩量破位而非放量恐慌，说明卖压未集中释放）。本轮据此下调“反弹幅度”假设、保留更低的下探低点。\n\n## 市场形势\n\n创业板指处于中期明确下行通道：60日-35.7%、20日-17.1%、5日-5.5%，20日最大回撤-17.1%，收盘较20日均值低9.0%、较60日均值低24.2%，SMA20=2399.5、EMA20=2413.5均在价格上方约10%，趋势与多周期方向一致向下（两项趋势信号强度均为1.0）。但短线已进入超卖+缩量区间：RSI14=30.24（简易口径25.6）、KDJ的J值仅2.49、K=10.86，收盘2183.58刚好压在布林下轨2165.68上方，11/25成交较前日缩20.7%、量比仅0.82，属于“缩量破位”而非放量出清。日内结构剧烈：11/23跳空低开后收+3.08%、11/24跳空高开+3.88%却全数回吐收平、11/25再度跳空-2.01%并收在最低，显示多空在2200一带高频换手、承接与抛压都很极端，方向持续性差（20日收益自相关-0.02）。MACD柱刚回正3.03但DIF/DEA仍在-150附近，属超跌修复而非趋势反转。\n\n## 预测依据\n\n趋势/回撤/波动三组信号（趋势20日、多周期共振、回撤风险、波动率）全部指向下行且强度高，与“超卖反弹”信号（RSI+KDJ+贴近布林下轨）方向冲突；决定日内方向的关键是缩量（量比0.82、量能-20.7%）与收盘位于当日最低，这更像抛压阶段性耗尽而非加速出清，故短线偏向技术性反抽。但20日自相关≈0、趋势强度1.0，反弹持续性不可靠，因此置信度只给0.53；预测上冲后不排除先下探布林下轨2165下方（低点2158），上方2280-2297（11/23高点与11/24收盘）为强压力。\n\n## 五条观点\n\n- 趋势信号一致向下：20日-17.1%、60日-35.7%，SMA20/EMA20（2399.5/2413.5）远在价格上方，中期结构未修复。\n- 短线超卖明显：RSI14≈30.2、KDJ的J值2.49、收盘2183.58贴近布林下轨2165.68，具备技术性反抽条件。\n- 量价背离式下跌：11/25跌4.19%但成交缩20.7%、量比0.82，属缩量破位，抛压释放不充分但短期动能衰竭概率上升。\n- 日内波动极端且方向持续性差（20日自相关-0.02）：11/23反转收涨3.08%、11/24高开低走全回吐、11/25跳空收最低，反弹幅度应保守估计。\n- 关键位：下方2165-2158（布林下轨/新低延伸）为多空分水，上方2280-2297构成反抽强压力，次日大概率以4%左右振幅（ATR 96.25）在区间内震荡收阳。\n\n## 方向判断\n\n超卖缩量破位后次日偏向技术性反弹收阳，但幅度受限、过程反复。\n"
+      },
+      "model_attempts": [
+        {
+          "step": 1,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:28:54.955260+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 4542,
+            "completion_tokens": 139,
+            "total_tokens": 4681
+          },
+          "latency_ms": 688,
+          "tools": [
+            "get_daily_bars",
+            "calculate_ta_indicators"
+          ]
+        },
+        {
+          "step": 2,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:28:55.644185+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 11308,
+            "completion_tokens": 1711,
+            "total_tokens": 13019
+          },
+          "latency_ms": 9859,
+          "tools": [
+            "math_calculate"
+          ]
+        },
+        {
+          "step": 3,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:29:05.500668+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 13040,
+            "completion_tokens": 103,
+            "total_tokens": 13143
+          },
+          "latency_ms": 906,
+          "tools": [
+            "math_calculate",
+            "math_calculate"
+          ]
+        },
+        {
+          "step": 4,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:29:06.401119+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 13177,
+            "completion_tokens": 1123,
+            "total_tokens": 14300
+          },
+          "latency_ms": 6110,
+          "tools": [
+            "submit_prediction"
+          ]
+        }
+      ],
+      "news_status": "disabled",
+      "news_audit": [],
+      "news_context": null,
+      "prompt_sha256": "feaeee76cbf5a4b47351b61a4b67406c894bffebe9097666fd43eb5469daf675",
+      "actual": {
+        "trade_date": "20261126",
+        "open": 2213.1223,
+        "high": 2227.4082,
+        "low": 2155.0096,
+        "close": 2189.8234,
+        "pct_chg": 0.28575501822989813,
+        "direction": "up",
+        "candle_class": "up"
+      },
+      "verification": {
+        "direction_correct": true,
+        "candle_correct": false
+      }
+    },
+    {
+      "ts_code": "000688.SH",
+      "name": "科创50",
+      "asset_type": "index",
+      "as_of_date": "20261125",
+      "data_quality": {
+        "status": "ok",
+        "errors": [],
+        "warnings": [],
+        "input_count": 461,
+        "selected_count": 120,
+        "excluded_target_or_future": 2,
+        "coverage_start": "20260602",
+        "coverage_end": "20261125",
+        "missing_sessions_checked": false,
+        "note": "Exchange calendar not supplied; internal gaps cannot be proven absent."
+      },
+      "feature_summary": {
+        "schema_version": "feature-report-2.0",
+        "coverage": {
+          "sessions": 120,
+          "start": "20260602",
+          "end": "20261125"
+        },
+        "features": {
+          "schema_version": "return-features-2.0",
+          "units": "All return, volatility, range and deviation fields are percentage points.",
+          "history_sessions": 120,
+          "return_1d_pct": -5.115654669311587,
+          "return_3d_pct": -3.6510114215950185,
+          "return_5d_pct": -4.95586304543184,
+          "return_10d_pct": -8.785238448100996,
+          "return_20d_pct": -7.5443952099691565,
+          "return_60d_pct": -26.078343475364562,
+          "mean_return_5d_pct": -0.9729177213756924,
+          "volatility_5d_pct": 2.752019898896033,
+          "downside_volatility_5d_pct": 2.6830789651971316,
+          "max_drawdown_5d_pct": -6.660576984289923,
+          "close_vs_mean_5d_pct": -3.8158159111431833,
+          "mean_return_10d_pct": -0.8784156902683128,
+          "volatility_10d_pct": 2.692653766296375,
+          "downside_volatility_10d_pct": 2.6054785004177643,
+          "max_drawdown_10d_pct": -9.44353597666029,
+          "close_vs_mean_10d_pct": -4.638330721330897,
+          "mean_return_20d_pct": -0.32552360038710704,
+          "volatility_20d_pct": 3.6527269423624795,
+          "downside_volatility_20d_pct": 2.6216849652170904,
+          "max_drawdown_20d_pct": -10.261547930239745,
+          "close_vs_mean_20d_pct": -4.355755602837885,
+          "mean_return_60d_pct": -0.4643460853625118,
+          "volatility_60d_pct": 2.765098041812341,
+          "downside_volatility_60d_pct": 2.1226471071457116,
+          "max_drawdown_60d_pct": -32.016742333359105,
+          "close_vs_mean_60d_pct": -16.700507624194728,
+          "gap_return_pct": -2.5119187208751503,
+          "intraday_return_pct": -2.6708248990781835,
+          "high_excursion_pct": -1.5754677934955552,
+          "low_excursion_pct": -5.170642613400833,
+          "range_pct": 3.5951748199052824,
+          "volume_change_pct": -7.141480086689267,
+          "volume_relative_20": 0.9462887439940865,
+          "rsi_14_simple": 36.503016418726425,
+          "positive_session_ratio_20": 0.55,
+          "return_skew_20": 0.7058700305766686,
+          "return_autocorrelation_20": -0.12255226636983838,
+          "price_volume_correlation_20": 0.42369585001886434,
+          "consecutive_up": 0,
+          "consecutive_down": 1
+        },
+        "signals": [
+          {
+            "signal_id": "trend_20d",
+            "family": "trend",
+            "direction": "negative",
+            "strength": 0.7544,
+            "evidence": {
+              "return_20d_pct": -7.5443952099691565
+            }
+          },
+          {
+            "signal_id": "multi_horizon_alignment",
+            "family": "trend",
+            "direction": "negative",
+            "strength": 0.8334,
+            "evidence": {
+              "return_5d_pct": -4.95586304543184,
+              "return_20d_pct": -7.5443952099691565
+            }
+          },
+          {
+            "signal_id": "volatility_regime",
+            "family": "risk",
+            "direction": "negative",
+            "strength": 0.7305,
+            "evidence": {
+              "volatility_20d_pct": 3.6527269423624795
+            }
+          },
+          {
+            "signal_id": "volume_confirmation",
+            "family": "volume",
+            "direction": "neutral",
+            "strength": 0.0537,
+            "evidence": {
+              "volume_relative_20": 0.9462887439940865,
+              "return_1d_pct": -5.115654669311587
+            }
+          },
+          {
+            "signal_id": "rsi_extreme",
+            "family": "mean_reversion",
+            "direction": "neutral",
+            "strength": 0.2699,
+            "evidence": {
+              "rsi_14_simple": 36.503016418726425
+            }
+          },
+          {
+            "signal_id": "drawdown_risk",
+            "family": "risk",
+            "direction": "negative",
+            "strength": 0.5131,
+            "evidence": {
+              "max_drawdown_20d_pct": -10.261547930239745
+            }
+          }
+        ],
+        "input_sha256": "a10732e1ba58a1b507da9db2ed6f7fcab8c4281bde1593d72dd6ef7b4d88abb6"
+      },
+      "run_id": "e6fa81e8233e46a594e4f9a246abbf3b",
+      "prediction": {
+        "open": 1184.0,
+        "high": 1206.0,
+        "low": 1170.5,
+        "close": 1198.0,
+        "direction": "up",
+        "candle_class": "up",
+        "confidence": 56.00000000000001,
+        "confidence_probability": 0.56,
+        "expected_pct_change": 0.9997287002279066,
+        "reference_close": 1186.1418,
+        "rationale": "证据指向“下跌趋势中的短线反抽”：一方面趋势族信号（20 日 -7.54%、多周期同向、波动率高位、回撤风险）全部为负，且 11/25 收于当日最低、MACD 柱体缩短，支持继续走弱；另一方面 RSI 38.2、KDJ J 值 7.67、收盘贴近布林下轨，且样本内 4 次单日跌幅≥4% 后有 3 次次日反弹（10/29 后继续跌一次），加上下方 1177.56/1160.84 支撑密集、下跌无量（相对量 0.95）未形成恐慌出清，短线反弹条件更占优。故给出开盘小幅低开后探底回升、收盘略高于参考价（约 +1.0%）的形态，但幅度受阻力 1213 限制。置信度 0.56，因趋势与反弹信号方向冲突、且收于低位常伴随次日早盘惯性抛压；若 1177.56 失守则改判续跌。",
+        "market_analysis": "科创50 处于中期下行通道：60 日 -26.08%、20 日 -7.54%、10 日 -8.79%、5 日 -4.96%，收盘 1186.14 位于 SMA20（1240.16）与 EMA20（1261.47）下方约 4%-6%，20 日均线持续下压。短线已明显回撤：收盘仅高于布林下轨（1155.98）2.6%，RSI(14) 38.18，KDJ 的 J 值降至 7.67、K 24.09，处于超卖区。11/25 为 -5.12% 的强阴线，跳空 -2.51%、收于当日低位；量能反而收缩（成交量环比 -7.14%，20 日相对量 0.95），属“无量下跌”，既非恐慌性放量砸盘、也谈不上缩量止跌的确认。ATR(14) 约 59.4（≈5.0%），日内波动仍然很大。结构上 1177.56（11/23 低点）与 1160.84/1151.28（10/30、11/03 低点）是下方支撑，上方 1213.68（11/16 收盘）与 1227.89（11/23 收盘）为反抽阻力。MACD 柱体由 18.97 缩至 11.33、DIF 回落至 -40.0，动能仍在恶化，指向上仍偏空。新闻上下文被禁用（status=disabled），无事件面证据可用，估值数据同样缺失，因此结论只依赖量价与相对强弱。"
+      },
+      "previous_verified_prediction": {
+        "prediction_date": "20261125",
+        "prediction": "down",
+        "predicted_ohlc": {
+          "open": 1242.0,
+          "high": 1256.5,
+          "low": 1218.5,
+          "close": 1230.0
+        },
+        "actual": {
+          "trade_date": "20261125",
+          "open": 1218.6909,
+          "high": 1230.3974,
+          "low": 1185.4544,
+          "close": 1186.1418,
+          "pct_chg": -5.115654669311587,
+          "direction": "down",
+          "candle_class": "strong_down"
+        },
+        "verification": {
+          "direction_correct": true,
+          "candle_correct": true
+        }
+      },
+      "report": {
+        "reflection": "上一轮预测方向为 DOWN、收盘 1230.0，实际 20261125 开 1218.69、高 1230.40、低 1185.45、收 1186.14（-5.12%，strong_down），方向与形态均正确。复盘看，跌幅与跳空幅度被低估：预测低点 1218.5 明显高于实际低点 1185.45，说明对抛压强度估计不足；实际为全日跳空-2.51%后单边走弱、收于当日低位（收盘距最低仅 0.06%），修正后的教训是——弱势趋势中一旦跳空失守前一日低点（1246.39），当日易走出接近最低收盘的长阴，不宜用“小幅整理”区间去框定。",
+        "situation": "科创50 处于中期下行通道：60 日 -26.08%、20 日 -7.54%、10 日 -8.79%、5 日 -4.96%，收盘 1186.14 位于 SMA20（1240.16）与 EMA20（1261.47）下方约 4%-6%，20 日均线持续下压。短线已明显回撤：收盘仅高于布林下轨（1155.98）2.6%，RSI(14) 38.18，KDJ 的 J 值降至 7.67、K 24.09，处于超卖区。11/25 为 -5.12% 的强阴线，跳空 -2.51%、收于当日低位；量能反而收缩（成交量环比 -7.14%，20 日相对量 0.95），属“无量下跌”，既非恐慌性放量砸盘、也谈不上缩量止跌的确认。ATR(14) 约 59.4（≈5.0%），日内波动仍然很大。结构上 1177.56（11/23 低点）与 1160.84/1151.28（10/30、11/03 低点）是下方支撑，上方 1213.68（11/16 收盘）与 1227.89（11/23 收盘）为反抽阻力。MACD 柱体由 18.97 缩至 11.33、DIF 回落至 -40.0，动能仍在恶化，指向上仍偏空。新闻上下文被禁用（status=disabled），无事件面证据可用，估值数据同样缺失，因此结论只依赖量价与相对强弱。",
+        "thinking": "证据指向“下跌趋势中的短线反抽”：一方面趋势族信号（20 日 -7.54%、多周期同向、波动率高位、回撤风险）全部为负，且 11/25 收于当日最低、MACD 柱体缩短，支持继续走弱；另一方面 RSI 38.2、KDJ J 值 7.67、收盘贴近布林下轨，且样本内 4 次单日跌幅≥4% 后有 3 次次日反弹（10/29 后继续跌一次），加上下方 1177.56/1160.84 支撑密集、下跌无量（相对量 0.95）未形成恐慌出清，短线反弹条件更占优。故给出开盘小幅低开后探底回升、收盘略高于参考价（约 +1.0%）的形态，但幅度受阻力 1213 限制。置信度 0.56，因趋势与反弹信号方向冲突、且收于低位常伴随次日早盘惯性抛压；若 1177.56 失守则改判续跌。",
+        "direction_note": "超卖叠加支撑密集，预计次日先抑后扬，收盘小幅高于 1186.14。",
+        "viewpoints": [
+          "趋势信号一致偏空：60 日 -26.08%、20 日 -7.54%、5 日 -4.96%，收盘位于 SMA20（1240.16）与 EMA20（1261.47）下方，均线下压未改变。",
+          "超卖与均值回归信号抬头：RSI(14) 38.18、KDJ 的 J 值 7.67、收盘仅高于布林下轨 2.6%，且样本内 4 次单日跌幅≥4% 后有 3 次次日收阳。",
+          "量价不确认下跌：11/25 下跌 5.12% 但成交量环比 -7.14%、20 日相对量 0.95，缺乏放量出清，说明抛压未耗尽，反弹属技术性而非趋势反转。",
+          "支撑与阻力明确：下方 1177.56（11/23 低点）、1160.84/1151.28（10/30、11/03 低点）；上方 1213.68、1227.89 为反抽阻力，ATR 59.4（约 5%）意味着日内区间应显著放宽。",
+          "相反信号与条件依赖：MACD 柱体由 18.97 降至 11.33、DIF 跌至 -40.0，动能继续走弱；11/25 收于当日最低常有次日早盘惯性下探，因此反弹成立前提是 1177.56 不被有效跌破。"
+        ],
+        "markdown": "# 000688.SH · 20261126\n\n## 上一轮复盘\n\n上一轮预测方向为 DOWN、收盘 1230.0，实际 20261125 开 1218.69、高 1230.40、低 1185.45、收 1186.14（-5.12%，strong_down），方向与形态均正确。复盘看，跌幅与跳空幅度被低估：预测低点 1218.5 明显高于实际低点 1185.45，说明对抛压强度估计不足；实际为全日跳空-2.51%后单边走弱、收于当日低位（收盘距最低仅 0.06%），修正后的教训是——弱势趋势中一旦跳空失守前一日低点（1246.39），当日易走出接近最低收盘的长阴，不宜用“小幅整理”区间去框定。\n\n## 市场形势\n\n科创50 处于中期下行通道：60 日 -26.08%、20 日 -7.54%、10 日 -8.79%、5 日 -4.96%，收盘 1186.14 位于 SMA20（1240.16）与 EMA20（1261.47）下方约 4%-6%，20 日均线持续下压。短线已明显回撤：收盘仅高于布林下轨（1155.98）2.6%，RSI(14) 38.18，KDJ 的 J 值降至 7.67、K 24.09，处于超卖区。11/25 为 -5.12% 的强阴线，跳空 -2.51%、收于当日低位；量能反而收缩（成交量环比 -7.14%，20 日相对量 0.95），属“无量下跌”，既非恐慌性放量砸盘、也谈不上缩量止跌的确认。ATR(14) 约 59.4（≈5.0%），日内波动仍然很大。结构上 1177.56（11/23 低点）与 1160.84/1151.28（10/30、11/03 低点）是下方支撑，上方 1213.68（11/16 收盘）与 1227.89（11/23 收盘）为反抽阻力。MACD 柱体由 18.97 缩至 11.33、DIF 回落至 -40.0，动能仍在恶化，指向上仍偏空。新闻上下文被禁用（status=disabled），无事件面证据可用，估值数据同样缺失，因此结论只依赖量价与相对强弱。\n\n## 预测依据\n\n证据指向“下跌趋势中的短线反抽”：一方面趋势族信号（20 日 -7.54%、多周期同向、波动率高位、回撤风险）全部为负，且 11/25 收于当日最低、MACD 柱体缩短，支持继续走弱；另一方面 RSI 38.2、KDJ J 值 7.67、收盘贴近布林下轨，且样本内 4 次单日跌幅≥4% 后有 3 次次日反弹（10/29 后继续跌一次），加上下方 1177.56/1160.84 支撑密集、下跌无量（相对量 0.95）未形成恐慌出清，短线反弹条件更占优。故给出开盘小幅低开后探底回升、收盘略高于参考价（约 +1.0%）的形态，但幅度受阻力 1213 限制。置信度 0.56，因趋势与反弹信号方向冲突、且收于低位常伴随次日早盘惯性抛压；若 1177.56 失守则改判续跌。\n\n## 五条观点\n\n- 趋势信号一致偏空：60 日 -26.08%、20 日 -7.54%、5 日 -4.96%，收盘位于 SMA20（1240.16）与 EMA20（1261.47）下方，均线下压未改变。\n- 超卖与均值回归信号抬头：RSI(14) 38.18、KDJ 的 J 值 7.67、收盘仅高于布林下轨 2.6%，且样本内 4 次单日跌幅≥4% 后有 3 次次日收阳。\n- 量价不确认下跌：11/25 下跌 5.12% 但成交量环比 -7.14%、20 日相对量 0.95，缺乏放量出清，说明抛压未耗尽，反弹属技术性而非趋势反转。\n- 支撑与阻力明确：下方 1177.56（11/23 低点）、1160.84/1151.28（10/30、11/03 低点）；上方 1213.68、1227.89 为反抽阻力，ATR 59.4（约 5%）意味着日内区间应显著放宽。\n- 相反信号与条件依赖：MACD 柱体由 18.97 降至 11.33、DIF 跌至 -40.0，动能继续走弱；11/25 收于当日最低常有次日早盘惯性下探，因此反弹成立前提是 1177.56 不被有效跌破。\n\n## 方向判断\n\n超卖叠加支撑密集，预计次日先抑后扬，收盘小幅高于 1186.14。\n"
+      },
+      "model_attempts": [
+        {
+          "step": 1,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:29:12.541834+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 4542,
+            "completion_tokens": 197,
+            "total_tokens": 4739
+          },
+          "latency_ms": 1406,
+          "tools": [
+            "get_daily_bars",
+            "calculate_ta_indicators"
+          ]
+        },
+        {
+          "step": 2,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:29:13.950749+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 11350,
+            "completion_tokens": 1937,
+            "total_tokens": 13287
+          },
+          "latency_ms": 11422,
+          "tools": [
+            "math_calculate",
+            "math_calculate"
+          ]
+        },
+        {
+          "step": 3,
+          "attempt": 1,
+          "started_at": "2026-12-04T10:29:25.368566+00:00",
+          "request_id": null,
+          "http_status": 200,
+          "error_type": null,
+          "tool_call_received": true,
+          "token_usage": {
+            "prompt_tokens": 13322,
+            "completion_tokens": 1343,
+            "total_tokens": 14665
+          },
+          "latency_ms": 6328,
+          "tools": [
+            "submit_prediction"
+          ]
+        }
+      ],
+      "news_status": "disabled",
+      "news_audit": [],
+      "news_context": null,
+      "prompt_sha256": "614469a13f993bd8facd5d4d2be55c5d3dd33946755b5f59c94a1fc23497c359",
+      "actual": {
+        "trade_date": "20261126",
+        "open": 1201.0588,
+        "high": 1202.3076,
+        "low": 1156.5652,
+        "close": 1169.9913,
+        "pct_chg": -1.3615994310292574,
+        "direction": "down",
+        "candle_class": "strong_down"
+      },
+      "verification": {
+        "direction_correct": false,
+        "candle_correct": false
+      }
+    }
+  ],
+  "schema_version": "predict-v2.1",
+  "data_policy": "Point-in-time local JSON history, bounded agent tools and verified feedback.",
+  "run_id": "e6fa81e8233e46a594e4f9a246abbf3b",
+  "updated_at": "2026-12-04T10:29:31.700906+00:00"
+}
