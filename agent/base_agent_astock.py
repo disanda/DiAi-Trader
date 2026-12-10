@@ -12,15 +12,19 @@ import langchain
 from langchain.agents import create_agent
 from langchain_openai import ChatOpenAI
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from agent.agent_prompt.agent_prompt_astock import (STOP_SIGNAL, get_agent_system_prompt_astock,
+from agent.agent_prompt.agent_prompt_astock import (get_agent_system_prompt_astock,
                                                     get_active_journal_prompt)
 from agent.general_tools import (
     extract_conversation,
     extract_tool_messages,
-    get_session_config_value,
     write_session_config_value,
 )
-from agent.price_tools import add_no_trade_record, is_trading_day
+from agent.price_tools import is_trading_day
+from agent.market_data import instrument_history, is_future_symbol
+from agent.account import TradingAccount
+from agent.replay_clock import OPENING_DATA_TOOLS, OpeningSession, opening_session, scope_trading_call
+from agent.opening_orders import opening_order_tool
+from agent.matching_engine import MatchingEngine
 import utils.ashare_symbol as ashare_symbol
 load_dotenv()# Load environment variables
 
@@ -52,6 +56,7 @@ class BaseAgentAStock:
         initial_cash: float = 1000000.0,  # 默认100万人民币
         init_date: str = "2026-09-01",
         market: str = "cn",  # 接受但忽略此参数，始终使用"cn"
+        request_timeout: float = 30,
     ):
         """
         Initialize BaseAgentAStock
@@ -107,10 +112,12 @@ class BaseAgentAStock:
         self.client: Optional[MultiServerMCPClient] = None
         self.tools: Optional[List] = None
         self.mcp_config = mcp_config
+        self.request_timeout = request_timeout
 
         # Data paths
         self.model_data_path = Path(os.path.join(self.base_log_path, self.signature))
-        self.position_file = self.model_data_path / "position" / "position.jsonl"
+        self.account = TradingAccount(self.signature, directory=self.model_data_path)
+        self.position_file = self.account.ledger
 
     async def initialize(self) -> None:
         """Initialize MCP client and AI model"""
@@ -124,11 +131,14 @@ class BaseAgentAStock:
 
         try:
             # Create MCP client
-            self.client = MultiServerMCPClient(self.mcp_config)
+            self.client = MultiServerMCPClient(self.mcp_config, tool_interceptors=[scope_trading_call])
             #print("okkkkkkk")
 
             # Get tools
             self.tools = await self.client.get_tools()
+            for tool in self.tools:
+                if tool.name in OPENING_DATA_TOOLS and (tool.metadata or {}).get("_meta", {}).get("opening_session") != 1:
+                    raise RuntimeError(f"{tool.name} 服务版本过旧，请重启行情 MCP 服务后再回放")
             #print("okkkkkkk2")
             if not self.tools:
                 print("⚠️  Warning: No MCP tools loaded. MCP services may not be running.")
@@ -136,24 +146,10 @@ class BaseAgentAStock:
             else:
                 print(f"✅ Loaded {len(self.tools)} MCP tools")
                 #print(self.tools)
-            # Create AI model - use custom DeepSeekChatOpenAI for DeepSeek models
-            # to handle tool_calls.args format differences (JSON string vs dict)
-            if "deepseek" in self.basemodel.lower():
-                self.model = ChatOpenAI(
-                    model=self.basemodel,
-                    base_url=self.openai_base_url,
-                    api_key=self.openai_api_key,
-                    max_retries=3,
-                    timeout=30,
-                )
-            else:
-                self.model = ChatOpenAI(
-                    model=self.basemodel,
-                    base_url=self.openai_base_url,
-                    api_key=self.openai_api_key,
-                    max_retries=3,
-                    timeout=30,
-                )
+            self.model = ChatOpenAI(
+                model=self.basemodel, base_url=self.openai_base_url,
+                api_key=self.openai_api_key, max_retries=3, timeout=self.request_timeout,
+            )
         except Exception as e:
             import traceback
             traceback.print_exc()
@@ -166,7 +162,7 @@ class BaseAgentAStock:
 
     def _setup_logging(self, today_date: str) -> str: 
         #Set up log file path
-        log_path = os.path.join(self.base_log_path ,self.signature, "log", today_date)
+        log_path = os.path.join(self.base_log_path ,self.signature, "log", today_date.replace(":", "-"))
         if not os.path.exists(log_path):
             os.makedirs(log_path)
         return os.path.join(log_path, "log.jsonl")
@@ -187,13 +183,18 @@ class BaseAgentAStock:
         with open(log_file, "a", encoding="utf-8") as f:
             f.write(json.dumps(step_entry, ensure_ascii=False) + "\n")
 
-    async def _ainvoke_with_retry(self, message: List[Dict[str, str]]) -> Any: #Agent invocation with retry
+    async def _ainvoke_with_retry(self, message: List[Dict[str, str]], trade_date: str) -> Any: #Agent invocation with retry
+        before = self.account.snapshot(trade_date).action_id
         for attempt in range(1, self.max_retries + 1):
             try:
-                return await self.agent.ainvoke({"messages": message}, {"recursion_limit": 100}) # 限制 Agent 在一次“思考”中翻看资料的次数
+                token = opening_session.set(OpeningSession(self.signature, trade_date))
+                try:
+                    return await self.agent.ainvoke({"messages": message}, {"recursion_limit": 100})
+                finally:
+                    opening_session.reset(token)
             except Exception as e:
-                if attempt == self.max_retries:
-                    raise e
+                if attempt == self.max_retries or self.account.snapshot(trade_date).action_id != before:
+                    raise
                 print(f"⚠️ Attempt {attempt} failed, retrying after {self.base_delay * attempt} seconds...")
                 print(f"Error details: {e}")
                 await asyncio.sleep(self.base_delay * attempt)
@@ -246,8 +247,10 @@ class BaseAgentAStock:
             temp_messages = conversation_history + [journal_request]
             
             try:
-                response = await self._ainvoke_with_retry(temp_messages)
-                journal_content = extract_conversation(response, "final")
+                response = await self.model.ainvoke(temp_messages)
+                journal_content = response.content
+                if not isinstance(journal_content, str) or not journal_content.strip():
+                    raise ValueError("模型未返回文本日志")
                 
                 # 以日期为文件名保存
                 file_name = f"journal_{today_date.replace('-', '')}.md"
@@ -255,126 +258,46 @@ class BaseAgentAStock:
                 journal_path.write_text(journal_content, encoding="utf-8")
                 print(f"✅ 今日日志已保存: {file_name}")
             except Exception as e:
-                print(f"⚠️ 撰写日志失败: {e}")
-
-    async def _handle_trading_result(self, today_date: str) -> None:
-        """Handle trading results"""
-        if_trade = get_session_config_value(self.signature, "IF_TRADE", False)
-        if if_trade:
-            write_session_config_value(self.signature, "IF_TRADE", False)
-            print("✅ Trading completed")
-        else:
-            print("📊 No trading, maintaining positions")
-            try:
-                add_no_trade_record(today_date, self.signature)
-            except NameError as e:
-                print(f"❌ NameError: {e}")
-                raise
-            write_session_config_value(self.signature, "IF_TRADE", False)
+                fallback = self.account.write_ledger_journal(today_date)
+                print(f"模型复盘未完成，已保留账本日志 {fallback.name} ({type(e).__name__})")
 
     async def run_trading_session(self, today_date: str) -> None:
-        """
-        Run single day trading session (A-shares specific)
-
-        Args:
-            today_date: Trading date
-        """
-        print(f"📈 Starting A-shares trading session: {today_date}")
-        log_file = self._setup_logging(today_date) # Set up logging
-
-        # 1. 路径定义：日志存放目录
+        log_file = self._setup_logging(today_date)
         journal_dir = self.model_data_path / "daily_journals"
         journal_dir.mkdir(parents=True, exist_ok=True)
-
-        # 2. 读取“昨日”或“最近一次”的日志
-        last_journal_content = self._load_latest_journal(journal_dir, today_date)
-
-        # 3. 初始化 Agent, Update system prompt - 使用A股专用提示词
-        self.agent = create_agent( 
-            self.model,
-            tools=self.tools,
-            system_prompt=get_agent_system_prompt_astock(today_date, self.signature, self.stock_symbols),
-        )
-
-        # 4. 构造初始 Query：将长线日志注入上下文
-        prompt_content = f"请分析并更新当前（{today_date}）的持仓。"
-        if last_journal_content:
-            prompt_content = (
-                f"### 历史交易日志与长线逻辑回顾：\n{last_journal_content}\n\n"
-                f"### 今日任务：\n请结合上述长线逻辑，分析并更新今日（{today_date}）的持仓。保持策略连贯性。"
-            )
-
-        user_query = [{"role": "user", "content": prompt_content}] # Initial user query
-        message = user_query.copy()
-        self._log_message(log_file, user_query) # Log initial message
-
-        # 5. 执行原有的交易循环 (trading loop) ...
-        current_step = 0 # Trading loop
-        while current_step < self.max_steps: # 限制 Agent 在今天跟我交流的次数
-            current_step += 1
-            print(f"🔄 Step {current_step}/{self.max_steps}")
-
-            try: # Call agent
-                response = await self._ainvoke_with_retry(message)
-                agent_response = extract_conversation(response, "final") # Extract agent response
-                tool_msgs = extract_tool_messages(response) # Extract tool messages
-
-                # ====== ⭐ 核心：构造 step 级日志 ======
-                tool_records = [
-                    {
-                        "tool_name": msg.name,
-                        "tool_output": msg.content,
-                    }
-                    for msg in tool_msgs
-                ]
-                step_log = {
-                    "step": current_step,
-                    "input_messages": message.copy(),
-                    "agent_final": agent_response,
-                    "tools": tool_records,
-                    "stop": STOP_SIGNAL in agent_response,
-                }
-
-                self._log_step(log_file, step_log)
-
-                if STOP_SIGNAL in agent_response: # Check stop signal
-                    print("✅ Received stop signal, trading session ended")
-                    print(agent_response)
-                    self._log_message(log_file, [{"role": "assistant", "content": agent_response}])
-                    break
-
-                # ====== 继续对话 ======
-                clean_tool_responses = []
-                for msg in tool_msgs:
-                    content = msg.content
-                    if "error" in content:
-                        # 如果工具报错，包装成 AI 容易处理但不会导致格式混乱的形式
-                        clean_tool_responses.append(f"System Alert: Tool {msg.name} failed with error.")
-                    else:
-                        clean_tool_responses.append(content)
-                tool_response = "\n".join(clean_tool_responses)
-
-                # Prepare new messages
-                new_messages = [ 
-                    {"role": "assistant", "content": agent_response}, 
-                    {"role": "user", "content": f"Tool results: {tool_response}"}, 
-                ]
-                message.extend(new_messages) # Add new messages
-
-                self._log_message(log_file, new_messages[0]) # Log messages
-                self._log_message(log_file, new_messages[1])
-
-            except Exception as e:
-                print(f"❌ Trading session error: {str(e)}")
-                print(f"Error details: {e}")
-                raise
-
-        # 6. 交易trading loop结束后, 如果 Agent 发出了 STOP_SIGNAL, 我们增加一个“撰写交易日志”的任务
-        await self._write_daily_journal(today_date, message, journal_dir)
-        await self._handle_trading_result(today_date) # Handle trading results
+        previous = self._load_latest_journal(journal_dir, today_date)
+        query = f"请为 {today_date} 的开盘提交完整订单列表。"
+        if previous:
+            query += f"\n上一份交易复盘：\n{previous}"
+        message = [{"role": "user", "content": query}]
+        self._log_message(log_file, message[0])
+        submit = opening_order_tool(self.stock_symbols)
+        research_tools = [t for t in self.tools if t.name in OPENING_DATA_TOOLS or t.name in {"add", "multiply"}]
+        self.agent = create_agent(self.model, tools=[*research_tools, submit],
+                                  system_prompt=get_agent_system_prompt_astock(today_date, self.signature, self.stock_symbols))
+        for step in range(1, self.max_steps + 1):
+            response = await self._ainvoke_with_retry(message, today_date)
+            outputs = extract_tool_messages(response)
+            submissions = [m for m in outputs if m.name == submit.name and isinstance(m.artifact, tuple)]
+            self._log_step(log_file, {"step": step, "input_messages": message.copy(),
+                                      "agent_final": extract_conversation(response, "final"),
+                                      "tools": [{"tool_name": m.name, "tool_output": m.content} for m in outputs],
+                                      "stop": len(submissions) == 1})
+            if len(submissions) == 1:
+                final = submissions[0]
+                results = MatchingEngine().execute_opening_batch(self.account, today_date, final.artifact)
+                message.append({"role": "assistant", "content": final.content})
+                report = {"role": "user", "content": "开盘撮合已结束。实际回执：" + json.dumps(results, ensure_ascii=False)}
+                message.append(report)
+                self._log_message(log_file, report)
+                await self._write_daily_journal(today_date, message, journal_dir)
+                return
+            message.append({"role": "user", "content": "请只调用一次 submit_opening_orders，提交完整列表；空仓观望请提交空列表。"})
+        raise ValueError("未收到唯一有效的盘前订单列表，本轮未撮合")
 
     async def run_with_retry(self, today_date: str) -> None:
-        """Run method with retry"""
+        """Retry only if the failed attempt has not already committed an order."""
+        before = self.account.snapshot(today_date).action_id
         for attempt in range(1, self.max_retries + 1):
             try:
                 print(f"🔄 Attempting to run {self.signature} - {today_date} (Attempt {attempt})")
@@ -383,6 +306,11 @@ class BaseAgentAStock:
                 return
             except Exception as e:
                 print(f"❌ Attempt {attempt} failed: {str(e)}")
+                if self.account.snapshot(today_date).action_id != before:
+                    if " " not in today_date:
+                        self.account.write_ledger_journal(today_date)
+                    print("已有成交记录，停止重试以避免重复下单。")
+                    raise
                 if attempt == self.max_retries:
                     print(f"💥 {self.signature} - {today_date} all retries failed")
                     raise
@@ -394,43 +322,9 @@ class BaseAgentAStock:
     def register_agent(self) -> None:
         """Register new agent, create initial positions"""
 
-        # Check if position.jsonl file already exists
-        if os.path.exists(self.position_file):
-            print(f"⚠️ Position file {self.position_file} already exists, skipping registration")
-            return
-
-        # Ensure directory structure exists
-        position_dir = os.path.join(self.model_data_path, "position")
-        if not os.path.exists(position_dir):
-            os.makedirs(position_dir)
-            print(f"📁 Created position directory: {position_dir}")
-
-        # Create initial positions
-        init_position = {symbol: 0 for symbol in self.stock_symbols}
-        init_position["CASH"] = self.initial_cash
-
-        # Normalize init_date to zero-padded HH if time exists
-        init_date_str = self.init_date
-        if " " in init_date_str:
-            try:
-                # If already proper format, keep it
-                datetime.strptime(init_date_str, "%Y-%m-%d %H:%M:%S")
-            except Exception:
-                try:
-                    date_part, time_part = init_date_str.split(" ", 1)
-                    hh, mm, ss = time_part.split(":")
-                    init_date_str = f"{date_part} {hh.zfill(2)}:{mm}:{ss}"
-                except Exception:
-                    # Fallback: keep original if unexpected
-                    pass
-
-        with open(self.position_file, "w") as f:  # Use "w" mode to ensure creating new file
-            f.write(json.dumps({"date": init_date_str, "id": 0, "positions": init_position}) + "\n")
-
-        print(f"✅ A-shares agent {self.signature} registration completed")
-        print(f"📁 Position file: {self.position_file}")
-        print(f"💰 Initial cash: ¥{self.initial_cash:,.2f}")
-        print(f"📊 Number of stocks: {len(self.stock_symbols)}")
+        positions = {symbol: 0 for symbol in self.stock_symbols if not is_future_symbol(symbol)}
+        positions["CASH"] = self.initial_cash
+        self.account.initialize(self.init_date, positions)
 
     def get_trading_dates(self, init_date: str, end_date: str, force_from_init: bool =True) -> List[str]:
         #Get trading date list, filtered by actual trading days in A-shares market
@@ -466,9 +360,19 @@ class BaseAgentAStock:
         trading_dates = [] # Generate trading date list, filtered by actual trading days (A-shares market)
         current_date = max_date_obj + timedelta(days=1)
 
+        mixed_dates = None
+        if any(is_future_symbol(symbol) for symbol in self.stock_symbols):
+            mixed_dates = set()
+            for symbol in self.stock_symbols:
+                history = instrument_history(symbol)
+                if history:
+                    mixed_dates.update(history.trading_dates())
+
         while current_date <= end_date_obj:
             date_str = current_date.strftime("%Y-%m-%d") # Check if this is an actual trading day in A-shares market
-            if is_trading_day(date_str, market="cn"):
+            tradable = (date_str.replace("-", "") in mixed_dates if mixed_dates is not None
+                        else is_trading_day(date_str, market="cn"))
+            if tradable:
                 trading_dates.append(date_str)
             current_date += timedelta(days=1)
         return trading_dates

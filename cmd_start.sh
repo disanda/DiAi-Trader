@@ -13,12 +13,11 @@ sleep 2
 
 echo "🤖 Now starting the main trading agent..." # 运行A股配置
 echo "🤖 正在启动主交易智能体（A股模式）..."
-python main.py configs/astock_config.json  
+python main_client.py configs/trading/config.json  
 echo "✅ AI-Trader 已停止"
 
 echo "🔄 Starting web server..."
-cd docs
-python -m http.server 8888
+python docs/bs_server.py 8888
 echo "✅ Web server started"
 
 

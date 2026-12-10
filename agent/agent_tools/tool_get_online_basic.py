@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 
 from dotenv import load_dotenv
 from fastmcp import FastMCP
+from fastmcp.server.dependencies import get_http_headers
 import pandas as pd
 import tushare as ts
 
@@ -21,27 +22,14 @@ if PROJECT_ROOT not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from agent.general_tools import get_config_value  # 假设你有这个工具函数
+from agent.market_data import date_key
+from agent.replay_clock import OPENING_TOOL_META, OpeningSession
 
 # 请确保已设置 TUSHARE_TOKEN 环境变量
 TUSHARE_TOKEN = os.getenv("TUSHARE_TOKEN") or get_config_value("TUSHARE_TOKEN", None)
 
 
-def _validate_trade_date(date_str: str) -> None:
-    """验证交易日期格式 YYYYMMDD 或 YYYY-MM-DD"""
-    if len(date_str) == 8:
-        try:
-            datetime.strptime(date_str, "%Y%m%d")
-            return
-        except ValueError:
-            pass
-    try:
-        datetime.strptime(date_str, "%Y-%m-%d")
-        return
-    except ValueError:
-        raise ValueError("trade_date 必须是 YYYYMMDD 或 YYYY-MM-DD 格式")
-
-
-@mcp.tool()
+@mcp.tool(meta=OPENING_TOOL_META)
 def get_bak_basic(
     trade_date: str,
     ts_code: Optional[str] = None,
@@ -87,15 +75,15 @@ def get_bak_basic(
         get_bak_basic(trade_date="20211012", fields="trade_date,ts_code,name,industry,pe,pb")
     """
 
-    if not TUSHARE_TOKEN:
-        return {"success": False, "error": "TUSHARE_TOKEN 未配置，请设置环境变量或配置文件"}
-
-    # 标准化日期为 YYYYMMDD
-    trade_date_clean = trade_date.replace("-", "")
     try:
-        _validate_trade_date(trade_date_clean)
+        trade_date_clean = date_key(trade_date)
+        session = OpeningSession.from_headers(get_http_headers())
+        session.check_date(datetime.strptime(trade_date_clean, "%Y%m%d").date().isoformat())
     except ValueError as e:
         return {"success": False, "error": str(e), "trade_date": trade_date}
+
+    if not TUSHARE_TOKEN:
+        return {"success": False, "error": "TUSHARE_TOKEN 未配置，请设置环境变量或配置文件"}
 
     try:
         pro = ts.pro_api(TUSHARE_TOKEN)

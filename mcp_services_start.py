@@ -26,6 +26,7 @@ class MCPServiceManager:
             "trade": int(os.getenv("TRADE_HTTP_PORT", "8001")),
             "price": int(os.getenv("GETPRICE_HTTP_PORT", "8002")), 
             "price_online": int(os.getenv("GETPRICE_OnLINE_HTTP_PORT", "8003")),
+            "futures": int(os.getenv("FUTURES_HTTP_PORT", "8004")),
         }
 
         # Service configurations
@@ -35,6 +36,7 @@ class MCPServiceManager:
             "trade": {"script": os.path.join(mcp_server_dir, "agent/agent_tools/tool_trade.py"), "name": "TradeTools", "port": self.ports["trade"]},
             "price": {"script": os.path.join(mcp_server_dir, "agent/agent_tools/tool_get_price_local.py"), "name": "LocalPrices", "port": self.ports["price"]},
             "price_online": {"script": os.path.join(mcp_server_dir, "agent/agent_tools/tool_get_online_basic.py"), "name": "OnlinePrices", "port": self.ports["price_online"]},
+            "futures": {"script": os.path.join(mcp_server_dir, "agent/agent_tools/tool_futures.py"), "name": "FuturesTools", "port": self.ports["futures"]},
         }
 
         # Create logs directory
