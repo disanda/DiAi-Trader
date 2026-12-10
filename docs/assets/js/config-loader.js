@@ -208,8 +208,12 @@ class ConfigLoader {
     }
 
     populateMarketSelector(select, current) {
-        const entries = Object.entries(this.getEnabledMarkets());
-        select.replaceChildren(...entries.map(([key, market]) => new Option(market.name || key, key)));
+        const markets = this.getEnabledMarkets();
+        const entries = [
+            ['local:agent_data_astock/T2_2026-11', '本地模拟 T2'],
+            ['sse50', 'A股（上证50）']
+        ].filter(([key]) => markets[key]);
+        select.replaceChildren(...entries.map(([key, label]) => new Option(label, key)));
         if (entries.some(([key]) => key === current)) select.value = current;
         if (!entries.length) select.append(new Option('暂无已启用市场', ''));
         return select.value;
