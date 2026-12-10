@@ -44,10 +44,10 @@ def load_portfolio_data(agent_dir):
         return None
 
     df = pd.read_csv(portfolio_file)
-    df['date'] = pd.to_datetime(df['date'])
-    return df
+    df['date'] = pd.to_datetime(df['date']).dt.normalize()
+    return df.drop_duplicates('date', keep='last').sort_values('date').reset_index(drop=True)
 
-def calculate_rolling_metrics(df, is_hourly=True):
+def calculate_rolling_metrics(df):
     """Calculate rolling metrics from portfolio values."""
     # Calculate returns
     df['returns'] = df['total_value'].pct_change()
@@ -57,12 +57,11 @@ def calculate_rolling_metrics(df, is_hourly=True):
     df['CR'] = (df['total_value'] - initial_value) / initial_value * 100
 
     # SR: Sortino Ratio (expanding window)
-    periods_per_year = 252 * 6.5 if is_hourly else 252
+    periods_per_year = 252
     sortino_ratios = []
 
     # Use minimum periods to avoid unstable early calculations
-    # For daily: 3 days is enough, for hourly: 10 hours
-    min_periods = 10 if is_hourly else 3
+    min_periods = 3
 
     for i in range(len(df)):
         if i < min_periods:
@@ -126,22 +125,14 @@ def calculate_rolling_metrics(df, is_hourly=True):
     return df
 
 
-def load_baseline_data(baseline_file, is_hourly=True, date_range=None):
+def load_baseline_data(baseline_file, date_range=None, initial_value=100000):
     """Load and calculate baseline metrics."""
     with open(baseline_file, 'r') as f:
         data = json.load(f)
 
-    # Find time series key
-    time_series_key = None
-    for key in ['Time Series (60min)', 'Time Series (Daily)', 'Time Series (Hourly)']:
-        if key in data:
-            time_series_key = key
-            break
-
-    if not time_series_key:
+    time_series = data.get('Time Series (Daily)')
+    if not time_series:
         return None
-
-    time_series = data[time_series_key]
 
     # Extract dates and prices
     all_dates = sorted(time_series.keys())
@@ -149,10 +140,7 @@ def load_baseline_data(baseline_file, is_hourly=True, date_range=None):
     # Filter by date range
     if date_range:
         start_date, end_date = date_range
-        if is_hourly:
-            dates = [d for d in all_dates if start_date <= d <= end_date]
-        else:
-            dates = [d for d in all_dates if start_date <= d <= end_date]
+        dates = [d for d in all_dates if start_date <= d <= end_date]
     else:
         dates = all_dates
 
@@ -167,11 +155,10 @@ def load_baseline_data(baseline_file, is_hourly=True, date_range=None):
     })
 
     # Normalize to portfolio value starting at 10000 (US) or 100000 (A-Stock)
-    initial_value = 10000 if is_hourly else 100000
     df['total_value'] = df['price'] / df['price'].iloc[0] * initial_value
 
     # Calculate metrics
-    df = calculate_rolling_metrics(df, is_hourly=is_hourly)
+    df = calculate_rolling_metrics(df)
 
     return df
 
@@ -236,7 +223,7 @@ def plot_single_metric(agent_data, baseline_data, market_name, metric_key, ylabe
     plt.close()
 
 
-def plot_separate_metrics(agent_data, baseline_data, market_name, output_dir, is_hourly=True):
+def plot_separate_metrics(agent_data, baseline_data, market_name, output_dir):
     """Create 4 separate plots for each metric."""
     metrics = [
         ('CR', 'Cumulative Return (%)', 'Cumulative Return (CR)'),
@@ -253,7 +240,7 @@ def plot_separate_metrics(agent_data, baseline_data, market_name, output_dir, is
         plot_single_metric(agent_data, baseline_data, market_name, metric_key, ylabel, title, output_file)
 
 
-def plot_market_metrics(agent_data, baseline_data, market_name, output_file, is_hourly=True):
+def plot_market_metrics(agent_data, baseline_data, market_name, output_file):
     """Create 4 horizontal subplots for a market."""
     fig, axes = plt.subplots(1, 4, figsize=(24, 5))
 
@@ -340,7 +327,7 @@ def main():
             df = load_portfolio_data(agent_dir)
 
             if df is not None:
-                df = calculate_rolling_metrics(df, is_hourly=True)
+                df = calculate_rolling_metrics(df)
                 agent_data[agent_name] = df
                 print(f"✅ {agent_name}: {len(df)} time points")
 
@@ -351,7 +338,7 @@ def main():
 
         if qqq_file.exists():
             date_range = get_agent_date_range(us_data_dir)
-            baseline_data = load_baseline_data(qqq_file, is_hourly=True, date_range=date_range)
+            baseline_data = load_baseline_data(qqq_file, initial_value=10000, date_range=date_range)
             if baseline_data is not None:
                 print(f"✅ QQQ Baseline: {len(baseline_data)} time points")
 
@@ -359,11 +346,11 @@ def main():
         if agent_data:
             if args.separate_plots:
                 plot_separate_metrics(agent_data, baseline_data, 'U.S. Market (NASDAQ-100)',
-                                    output_dir, is_hourly=True)
+                                    output_dir)
             else:
                 output_file = output_dir / 'us_market_metrics.pdf'
                 plot_market_metrics(agent_data, baseline_data, 'U.S. Market (NASDAQ-100)',
-                                  output_file, is_hourly=True)
+                                  output_file)
 
     # Process A-Stock Market
     if not args.skip_astock:
@@ -387,7 +374,7 @@ def main():
             df = load_portfolio_data(agent_dir)
 
             if df is not None:
-                df = calculate_rolling_metrics(df, is_hourly=False)
+                df = calculate_rolling_metrics(df)
                 agent_data[agent_name] = df
                 print(f"✅ {agent_name}: {len(df)} time points")
 
@@ -401,7 +388,7 @@ def main():
             # Override start date to Sep 30 for A-Stock
             if date_range:
                 date_range = ('2025-09-30', date_range[1])
-            baseline_data = load_baseline_data(sse_file, is_hourly=False, date_range=date_range)
+            baseline_data = load_baseline_data(sse_file, date_range=date_range)
             if baseline_data is not None:
                 print(f"✅ SSE-50 Baseline: {len(baseline_data)} time points")
 
@@ -409,11 +396,11 @@ def main():
         if agent_data:
             if args.separate_plots:
                 plot_separate_metrics(agent_data, baseline_data, 'A-Share Market (SSE-50)',
-                                    output_dir, is_hourly=False)
+                                    output_dir)
             else:
                 output_file = output_dir / 'astock_market_metrics.pdf'
                 plot_market_metrics(agent_data, baseline_data, 'A-Share Market (SSE-50)',
-                                  output_file, is_hourly=False)
+                                  output_file)
 
     # Process Crypto Market
     if not args.skip_crypto:
@@ -437,7 +424,7 @@ def main():
             df = load_portfolio_data(agent_dir)
 
             if df is not None:
-                df = calculate_rolling_metrics(df, is_hourly=False)  # Daily trading for crypto
+                df = calculate_rolling_metrics(df)  # Daily trading for crypto
                 agent_data[agent_name] = df
                 print(f"✅ {agent_name}: {len(df)} time points")
 
@@ -448,7 +435,7 @@ def main():
 
         if crypto_index_file.exists():
             date_range = get_agent_date_range(crypto_data_dir)
-            baseline_data = load_baseline_data(crypto_index_file, is_hourly=False, date_range=date_range)
+            baseline_data = load_baseline_data(crypto_index_file, date_range=date_range)
             if baseline_data is not None:
                 print(f"✅ Crypto Index Baseline: {len(baseline_data)} time points")
 
@@ -456,11 +443,11 @@ def main():
         if agent_data:
             if args.separate_plots:
                 plot_separate_metrics(agent_data, baseline_data, 'Crypto Market',
-                                    output_dir, is_hourly=False)
+                                    output_dir)
             else:
                 output_file = output_dir / 'crypto_market_metrics.pdf'
                 plot_market_metrics(agent_data, baseline_data, 'Crypto Market',
-                                  output_file, is_hourly=False)
+                                  output_file)
 
     print("\n" + "=" * 70)
     print(f"✅ All plots saved to: {output_dir}/")

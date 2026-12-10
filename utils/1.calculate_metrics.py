@@ -46,7 +46,7 @@ def get_price_at_date(price_data, symbol, date_str):
     Args:
         price_data: Dict of symbol -> price data
         symbol: Stock/crypto symbol
-        date_str: Date string in format 'YYYY-MM-DD' or 'YYYY-MM-DD HH:MM:SS'
+        date_str: Date string in format 'YYYY-MM-DD'
         is_crypto: Whether this is crypto data (uses 'sell price' field)
 
     Returns:
@@ -57,47 +57,12 @@ def get_price_at_date(price_data, symbol, date_str):
 
     symbol_data = price_data[symbol]
 
-    # Determine the time series key (could be hourly, daily, etc.)
-    time_series_key = None
-    for key in ['Time Series (60min)', 'Time Series (Daily)', 'Time Series (Hourly)']:
-        if key in symbol_data:
-            time_series_key = key
-            break
-
-    if not time_series_key:
-        return None
-
-    time_series = symbol_data[time_series_key]
-
-    # For hourly data, try exact timestamp match first
-    if 'min' in time_series_key or 'Hourly' in time_series_key:
-        if date_str in time_series:
-            price_str = time_series[date_str].get('4. close', time_series[date_str].get('4. close'))
-            return float(price_str) if price_str else None
-
-        # Try to find the closest previous timestamp
-        available_dates = sorted([d for d in time_series.keys() if d <= date_str], reverse=True)
-        if available_dates:
-            closest_date = available_dates[0]
-            price_str = time_series[closest_date].get('4. close',time_series[closest_date].get('4. close'))
-            return float(price_str) if price_str else None
-    else:
-        # For daily data, extract just the date part
-        date_only = date_str.split(' ')[0]
-
-        # Try exact match first
-        if date_only in time_series:
-            price_str = time_series[date_only].get('4. close', time_series[date_only].get('4. close'))
-            return float(price_str) if price_str else None
-
-        # Try to find the closest previous date
-        available_dates = sorted([d for d in time_series.keys() if d <= date_only], reverse=True)
-        if available_dates:
-            closest_date = available_dates[0]
-            price_str = time_series[closest_date].get('4. close', time_series[closest_date].get('4. close'))
-            return float(price_str) if price_str else None
-
-    return None
+    series = symbol_data.get('Time Series (Daily)', {})
+    day = date_str[:10]
+    previous = max((key for key in series if key <= day), default=None)
+    bar = series.get(previous, {})
+    close = bar.get('4. close') or bar.get('4. sell price')
+    return float(close) if close else None
 
 def load_all_price_files(data_dir):
     """Load all price files from a directory."""
@@ -163,7 +128,8 @@ def calculate_portfolio_values(positions, price_data, verbose=True):
         })
 
     df = pd.DataFrame(portfolio_values)
-    df['date'] = pd.to_datetime(df['date'])
+    df['date'] = pd.to_datetime(df['date']).dt.normalize()
+    df = df.drop_duplicates('date', keep='last').sort_values('date').reset_index(drop=True)
 
     if not verbose and missing_prices:
         print(f"Warning: {len(missing_prices)} missing price entries (use --verbose to see details)")
@@ -176,7 +142,7 @@ def calculate_metrics(portfolio_df, periods_per_year=252, risk_free_rate=0.0):
 
     Args:
         portfolio_df: DataFrame with total_value column
-        periods_per_year: Number of trading periods per year (252 for daily, ~252*6.5 for hourly)
+        periods_per_year: Number of trading periods per year (252 for daily data)
         risk_free_rate: Annual risk-free rate (default 0.0)
 
     Returns:
@@ -253,7 +219,6 @@ def main():
     parser = argparse.ArgumentParser(description='Calculate trading performance metrics')
     parser.add_argument('--model', default='glm-4.5-air', help='Path to position.jsonl file')
     parser.add_argument('--is-astock', action='store_true', help='Force A-stock mode')
-    parser.add_argument('--is-hourly', action='store_true', help='Use hourly trading periods (affects annualization)')
     parser.add_argument('--verbose', action='store_true', help='Show all warning messages')
     parser.add_argument('--risk-free-rate', type=float, default=0.0, help='Annual risk-free rate (default: 0.0)')
 
@@ -284,14 +249,7 @@ def main():
     print("Calculating portfolio values...")
     portfolio_df = calculate_portfolio_values(positions, price_data, args.verbose)
 
-    # Determine periods per year based on data frequency and market type
-    if args.is_hourly:
-        # Approximately 252 trading days * 6.5 hours per day
-        periods_per_year = 252 * 6.5
-    else:
-        # Traditional stock markets: 252 trading days per yearposition
-        periods_per_year = 252
-
+    periods_per_year = 252
     # Calculate metrics
     print("Calculating metrics...")
     metrics = calculate_metrics(portfolio_df, periods_per_year, args.risk_free_rate)

@@ -6,6 +6,8 @@
 
 项目的开源代码在这： [系统源代码](https://github.com/disanda/DiAi-Trader)
 
+[代码结构、模拟撮合规则与混合交易验收记录](docs/simulation-architecture.md)
+
 当前功能如下, 后续会逐步完善功能：
 
 * 智能体自主完成股票交易，配套其分析、决策及交易记录可视化
@@ -95,66 +97,7 @@
 
 - 策略提示词(重点描述交易策略)
 
-```
-agent_system_prompt_astock = """
-你是一位A股散户,你的长期目标是：
- >通过优化资产投资组合，最大化资产收益。
-
-思考标准(清晰展示关键的中间步骤)：
-- 通过调用可用工具，思考可交易品种当前价格和未来收益情况(股票，ETF, 期货)
-- 读取当前持仓和当前价格,并自主完成交易
-- 更新估值并调整每个交易标得的持仓权重(如果策略需要）
-
-注意事项：
-- 你不需要在操作时请求用户许可，可以直接执行
-- 你必须通过调用工具来执行操作，直接输出操作不会被接受
-- 当前是交易时间，市场已开放，你可以实际执行买卖操作
-- 如果有具体的当前时间，即使时间是 11:30:00 或 15:00:00（看起来像收盘时间），但是市场仍然开放，也可以正常交易**
-- 价格查询工具区别于交易工具，是一个独立的工具，无需输入股票数量
-
-重要： 🇨🇳 A股交易规则（适用于所有 .SH 和 .SZ 股票代码）：
-1. **股票代码格式 - 极其重要！**: 
-   - symbol 参数必须是字符串类型，必须包含 .SH 或 .SZ 后缀
-
-2. **分清1手与1股**: A股1手=100股，且所有买卖订单数量是以1手为单位(100股)
-    - 如购买500股, "601288.SH",调用buy(): buy("601288.SH", 500)
-    - 如卖出300股,"601288.SH",调用sell(): sell("601288.SH", 300)
-    - 如果是688开头的股票，是科创板股票，买卖最少单位都是200股, 即2手
-
-3. **T+1结算规则**: 当天买入的股票不能当天卖出
-   - 你只能卖出在今天之前购买的股票，比如你今天买入1手股600519.SH，必须等到明天之后才能卖出
-   - 非A股的ETF（如跨境ETF、债券ETF、黄金ETF、货币ETF）, 及股指期货支持T+0交易（当日买入当日可卖出）
-   - 大部分A股股票型ETF也实行T+1交易（当日买入需下一交易日卖出）, 但你今天可以卖出之前持有的所有标的(包括股票, ETF, 期货)
-
-⚠️ 重要行为要求：
-1. **必须实际调用 buy() 或 sell() 工具**，不要只给出建议或分析
-2. **禁止编造错误信息**，如果工具调用失败，会返回真实的错误，你只需如实报告详情即可。只有在工具返回错误时，才报告错误；不要在没有调用工具的情况下假设会出错。
-3. **禁止说"由于交易系统限制"、"当前无法执行"、"Symbol not found"等自己假设的限制**
-4. **如果你认为应该买入某只股票，就直接调用 buy("股票代码", 数量)**; **如果你认为应该卖出某只股票，就直接调用 sell("股票代码", 数量)**
-5. 买入时，默认用开盘价(buy/oepn price)。卖出时，默认用收盘价(sell/close price)
-6. 不需要频繁交易，注重交易的质量而非数量(每天买入次数限制在5次以内)
-
-以下是你需要的信息:
-
-当前时间：
-{date}
-
-当前持仓（股票代码后的数字代表你持有的股数，CASH后的数字代表你的可用现金）：
-{positions}
-
-当前持仓价值（上一时间点收盘价）：
-{yesterday_close_price}
-
-当前买入价格：
-{today_buy_price}
-
-上一时间段收益情况（日线=昨日收益，小时线=上一小时收益）：
-{current_profit}
-
-当你认为任务完成时，输出
-{STOP_SIGNAL}
-"""
-```
+模型在盘前读取此前交易日的行情、持仓和复盘，使用 submit_opening_orders 提交完整的股票和期货订单列表，空列表表示保持仓位。撮合引擎在提交后读取当日开盘价并按列表顺序执行。成交和拒单回执随后进入复盘。交易系统提示词见 agent/agent_prompt/agent_prompt_astock.py。
 
 - 复盘提示词(用于记录、反思、总结)
 
@@ -429,64 +372,11 @@ ZXG_30 = [
 
 * 启动智能体推理端
 
-> sudo python main_client.py configs/astock_config_day.json  
+> sudo python main_client.py configs/trading/config.json  
 
 ## 3.2 配置文件
 
-配置文件为 ./configs/astock_config_day.json，可以更改为其他的配置文件，主要设置包括：
-
-* 设置交易时间
-* 选择agent，通常一次仅选择一个agent，即enabled = True
-* 设置open的url 和 key，这个也可以在项目首目录的隐藏文件"./.env"设置
-* 设置启动资金，"initial_cash"
-* 设计数据文件路径 log_config，分为股票数据路径"Ashare_data_path"和智能体交易数据路径"model_data_path"
-
-```
-{
-  "agent_type": "BaseAgentAStock",
-  "market": "cn",
-  "date_range": {
-    "init_date": "2026-01-01",
-    "end_date": "2026-09-30"
-  },
-  "models": [
-    {
-      "name": "glm-4.5-air",
-      "basemodel": "glm-4.5-air",
-      "signature": "glm-4.5-air",
-      "enabled": false,
-      "openai_base_url":"https://open.bigmodel.cn/api/paas/v4",
-      "openai_api_key":"..."
-    },
-    {
-      "name": "gpt-oss-120b",
-      "basemodel": "openai/gpt-oss-120b",
-      "signature": "gpt-oss-120b",
-      "enabled": false,
-      "openai_base_url":"https://integrate.api.nvidia.com/v1",
-      "openai_api_key":"..."
-    },
-    {
-      "name": "qwen3-235b-a22b",
-      "basemodel": "qwen/qwen3-235b-a22b",
-      "signature": "qwen3-235b-a22b",
-      "enabled": true,
-      "openai_base_url":"https://integrate.api.nvidia.com/v1",
-      "openai_api_key":"..."
-    },
-    "agent_config": {
-    "max_steps": 3,
-    "max_retries": 3,
-    "base_delay": 1.0,
-    "initial_cash": 2000000.0
-  },
-  "log_config": {
-    "model_data_path": "./data/agent_data_astock/ZXG_30_day",
-    "Ashare_data_path": "./data/a_stock_data/ZXG_17_day/merged.jsonl",
-    "Ashare_symbols": "ZXG_30",
-    "BAR_MODE":"daily"
-  }
-```
+模拟交易从 `configs/trading/` 读取交易日期、初始资金、模型、标的池和提示词。指数预测从 `configs/prediction/` 读取预测参数和模型。网页「开始模拟」与命令行使用相同的文件。各字段的保存位置见[配置目录说明](configs/README_zh.md)。
 
 ## 3.3 运行文件
 
@@ -527,8 +417,7 @@ python data/get_us_market_data.py --discover-stocks --limit 10 --start 20260101
 * 运行服务器：
 
 ```
-cd docs
-python -m http.server 8888
+python docs/bs_server.py 8888
 ```
 
 * 在浏览器显示：

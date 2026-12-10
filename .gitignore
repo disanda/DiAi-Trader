@@ -4,6 +4,7 @@
 logs/
 .env
 configs/astock_config_day.json
+configs/*/.settings.lock
 api.json
 data/Astocks
 
